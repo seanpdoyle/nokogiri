@@ -19,6 +19,7 @@ Nokogiri follows [Semantic Versioning](https://semver.org/), please see the [REA
 
 ### Added
 
+* [CRuby] Experimental: an engine written entirely in Ruby, used instead of the C extension when `NOKOGIRI_ENGINE=ruby` is set. It parses, queries, validates, transforms and serializes without libxml2, libxslt or libgumbo, and passes the same test suite. Requires Ruby 3.4 or later; a JIT is recommended. The constant `Nokogiri::ENGINE` says which engine is in use. See [adr/2026-12-ruby-engine.md](adr/2026-12-ruby-engine.md) for how it compares.
 * [CRuby] Nokogiri can be used from Ractors other than the main Ractor when it is built against libxml2 v2.14 or later with thread support, as the packaged libxml2 is. The extension declares `rb_ext_ractor_safe(true)`, and the process-global state it used to mutate (the external entity loader for `NONET` schema parsing, libxslt's generic error handler) and the lazily-initialized libxml2/libxslt globals are no longer racy. Constants read at runtime are frozen, and the CSS selector cache is not used outside the main Ractor. (#3706) @jhawthorn
 
 

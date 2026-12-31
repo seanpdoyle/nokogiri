@@ -90,6 +90,11 @@ WORKLOADS = {
   "walk, read and write" => lambda {
     xml_doc.root.element_children.each { |e| e["active"] = e["id"] ? "true" : "false" }
   },
+  "parse, visit all, to_xml" => lambda {
+    doc = Nokogiri::XML(xml)
+    doc.traverse { |node| node.name }
+    doc.to_xml
+  },
   "XSLT" => -> { stylesheet.transform(xml_doc) },
 }
 

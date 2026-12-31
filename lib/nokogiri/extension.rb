@@ -1,7 +1,11 @@
 # frozen_string_literal: true
 
 # The pure-Ruby engine is opt-in, and has to be chosen before Nokogiri is loaded.
-if ENV["NOKOGIRI_ENGINE"] == "ruby"
+if ENV["NOKOGIRI_ENGINE"] == "ruby" && RUBY_PLATFORM != "java"
+  if RUBY_VERSION < "3.4"
+    raise LoadError, "NOKOGIRI_ENGINE=ruby requires Ruby 3.4 or later, but this is Ruby #{RUBY_VERSION}"
+  end
+
   require_relative "pure"
   return
 end
