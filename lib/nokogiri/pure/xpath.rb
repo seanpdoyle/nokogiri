@@ -966,8 +966,8 @@ module Nokogiri
 
       # name => [arity, implementation]; implementations get (env, node, position, size, *arguments)
       CORE = Ractor.make_shareable({
-        "last" => [0..0, ->(_e, _n, _p, size) { size.to_f }],
-        "position" => [0..0, ->(_e, _n, position, _s) { position.to_f }],
+        "last" => [0..0, ->(_e, _n, _p, size) { size ? size.to_f : raise(Failure, 1213) }],
+        "position" => [0..0, ->(_e, _n, position, _s) { position ? position.to_f : raise(Failure, 1214) }],
         "count" => [1..1, ->(_e, _n, _p, _s, a) { set.call(a).length.to_f }],
         "id" => [1..1, ->(env, node, _p, _s, a) { XPath.elements_by_id(env, node, a) }],
         "local-name" => [0..1, lambda { |_e, node, _p, _s, *args|
@@ -1131,7 +1131,7 @@ module Nokogiri
         end
 
         # Evaluate +source+ and raise the errors that callers of the native bindings expect.
-        def evaluate(source, env, node, position = 1, size = 1)
+        def evaluate(source, env, node, position = nil, size = nil)
           compile(source).value(env, node, position, size)
         rescue Failure => e
           raise syntax_error(e.code, source, e.position || source.bytesize)

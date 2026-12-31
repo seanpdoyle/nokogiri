@@ -77,7 +77,7 @@ module Nokogiri
         end
         if encoding.nil?
           if (match = DECLARATION.match(bytes.byteslice(0, 1024)))
-            declared = match[2]
+            declared = match[2].force_encoding(Encoding::UTF_8).scrub
             encoding = Encodings.find(declared)
             if encoding.nil?
               @problem = declared
@@ -264,7 +264,20 @@ module Nokogiri
           return outer.src.byteslice(outer.line_start, outer.ss.pos - outer.line_start).length + 1
         end
         line_at(pos)
-        @src.byteslice(@line_start, pos - @line_start).length + 1
+        # an error may be about something before the line that the parser has got to
+        start = (pos < @line_start) ? line_start_before(pos) : @line_start
+        @src.byteslice(start, pos - start).length + 1
+      end
+
+      def line_start_before(pos)
+        (@src.byteslice(0, pos).byterindex("\n") || -1) + 1
+      end
+
+      def line_number(pos)
+        return @frames.first.line if @frames && !@frames.empty?
+        return @line if pos >= @line_start
+
+        @line - @src.byteslice(pos, @line_start - pos).count("\n")
       end
 
       def report(level, code, message, domain: Domain::PARSER, str1: nil, str2: nil, str3: nil, int1: 0, pos: @ss.pos, path: nil)
@@ -276,7 +289,7 @@ module Nokogiri
           domain: domain,
           code: code,
           level: level,
-          line: (@frames && !@frames.empty?) ? @frames.first.line : @line,
+          line: line_number(pos),
           column: column,
           file: @url,
           path: path,
@@ -908,6 +921,7 @@ module Nokogiri
           empty = false
           closed = true
         else
+          seen = false
           while (byte = @src.getbyte(ss.pos)) && byte != 0x3E
             if ss.skip(ATTRIBUTE)
               attr_name = ss[1]
@@ -917,7 +931,7 @@ module Nokogiri
               byte = @src.getbyte(ss.pos)
               break if byte == 0x3E || byte.nil? || (byte == 0x2F && @src.getbyte(ss.pos + 1) == 0x3E)
 
-              if !spaced && (attrs || decls)
+              if !spaced && seen
                 fatal(65, "attributes construct error")
                 failed = true
                 break
@@ -930,6 +944,7 @@ module Nokogiri
               end
             end
 
+            seen = true
             if value.bytesize > MAX_TEXT && !@huge
               ss.pos = [ss.pos, @src.bytesize].min
               fatal(114, "Resource limit exceeded: Buffer size limit exceeded, try XML_PARSE_HUGE")
@@ -1014,8 +1029,9 @@ module Nokogiri
         @ss.pos = pos + 2
         name = @ss.scan(Chars::NAME)
         skip_ws
-        fatal(73, "expected '>'") unless @ss.skip(/>/)
-        if name != expected && !(name.nil? && @ss.eos?)
+        truncated = !@ss.skip(/>/)
+        fatal(73, "expected '>'") if truncated
+        if name != expected && !(name.nil? && truncated && @ss.eos?)
           line = @lines.last
           fatal(
             76,

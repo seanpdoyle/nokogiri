@@ -1,0 +1,9 @@
+name = "spec"
+defaultTargets = ["spec"]
+
+[[lean_lib]]
+name = "Spec"
+
+[[lean_exe]]
+name = "spec"
+root = "Main"

@@ -1,0 +1,401 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Compares Nokogiri with the specifications in this directory, on random input.
+#
+#   NOKOGIRI_ENGINE=ruby ruby -Ilib verification/verify [--seed N] [--cases N] [--show N] [documents|serializer|xpath]
+#
+# Needs the "spec" program, which `lake build` makes. Exits with 1 if there are differences that are
+# not listed in KNOWN.
+
+require "nokogiri"
+require "optparse"
+
+module Verify
+  SPEC = File.expand_path(".lake/build/bin/spec", __dir__)
+
+  NATIVE = !(defined?(Nokogiri::ENGINE) && Nokogiri::ENGINE == "ruby")
+
+  # Deliberate or inherited differences: [area, reason, what to recognize them by].
+  KNOWN = [
+    [
+      "xpath", "libxml2 reads exponents in strings, as in number('1e3'), and the Ruby engine follows it",
+      ->(m) { m.input.include?("1e3") },
+    ],
+    [
+      "documents", "a namespace declaration that is dropped, like xmlns:p='', may be repeated",
+      ->(m) { m.expected == "no duplicate attribute" && m.input.match?(/xmlns:\S+?\s*=\s*(?:''|"")/) },
+    ],
+    [
+      "documents", "libxml2 does not look at what follows the document element if there was any error before",
+      ->(m) { NATIVE && m.expected.match?(/after the document element|illegal character|version number/) },
+    ],
+    [
+      "xpath", "libxml2 omits the content of the parent from following:: and preceding:: of an attribute",
+      ->(m) { NATIVE && m.input.match?(/following::|preceding::/) },
+    ],
+  ].freeze
+
+  class << self
+    def encode(string) = string.encode(Encoding::UTF_8).unpack1("H*")
+    def decode(hex) = [hex].pack("H*").force_encoding(Encoding::UTF_8)
+
+    # Sends all requests at once, and returns the answers.
+    def ask(requests)
+      IO.popen([SPEC], "r+b") do |io|
+        writer = Thread.new do
+          requests.each { |line| io.puts(line) }
+          io.close_write
+        end
+        answers = io.each_line.map(&:chomp)
+        writer.join
+        answers
+      end
+    end
+
+    # The counterpart of Node.render in Spec/Xml.lean
+    def render(node)
+      case node
+      when Nokogiri::XML::Document then render_all(node.children)
+      when Nokogiri::XML::Element
+        name = ->(n) { n.namespace&.prefix ? "#{n.namespace.prefix}:#{n.node_name}" : n.node_name }
+        "\x01E#{name[node]}" +
+          node.namespace_definitions.sort_by { |ns| ns.prefix.to_s }.map { |ns| "\x01N#{ns.prefix}\x02#{ns.href}" }.join +
+          node.attribute_nodes.map { |a| "\x01A#{name[a]}\x02#{a.value}" }.join + render_all(node.children) + "\x01/"
+      when Nokogiri::XML::CDATA then "\x01D#{node.content}"
+      when Nokogiri::XML::Text then node.content.empty? ? "" : "\x01T#{node.content}"
+      when Nokogiri::XML::Comment then "\x01C#{node.content}"
+      when Nokogiri::XML::ProcessingInstruction then "\x01P#{node.name}\x02#{node.content}"
+      end
+    end
+
+    def render_all(nodes)
+      nodes.chunk_while { |a, b| a.text? && b.text? && !a.cdata? && !b.cdata? }.map do |group|
+        next render(group.first) if group.length == 1
+
+        text = group.map(&:content).join
+        text.empty? ? "" : "\x01T#{text}"
+      end.join
+    end
+  end
+
+  # Random input. Everything follows from the seed.
+  class Generator
+    NAMES = ["a", "b", "c", "p:a", "p:b", "q:c", "x-1", "_y", "é", "名"].freeze
+    CHARACTERS = [
+      "a", "b", "1", " ", "  ", "\n", "\t", "\r", "\r\n", "&", "<", ">", '"', "'", "]", "]]", "é", "名", "𝄞", "\u0085",
+      "\u2028", "\u00A0", "&amp;", "-", "x y",
+    ].freeze
+    # what to damage a document with
+    DEBRIS = [
+      "<", ">", "&", "/", "=", '"', "'", "]]>", "<!--", "--", "-->", "<?", "?>", "<?xml version='1.0'?>", "<![CDATA[", "&#0;",
+      "&#x;", "&#xD;", "&#10;", "&#x10FFFF;", "&#x110000;", "&#xFFFE;", "&#65", "&lt;", "&nope;", "&amp", " ", "\n", "\t", "\u0000",
+      "\u000B", "\uFFFE", "é", "\u00D7", "\u0300", "·", ":", "xmlns='u'", " xmlns:p='urn:q'", " xmlns:p=''", " a='1'", "</a>", "<a>",
+      "<a/>", "<b x='&#9;&#32;'/>", "<XmL?>", "<?xmL x?>", "<?x-ml?>", "<!", "<!ELEMENT a ANY>", "<1/>", "<a a='1' a='2'/>",
+      "<p:a xmlns:p='u' p:b='' b=''/>", "< a>", "</ a>", "</a >", "<a / >", "x=y", " \r ",
+    ].freeze
+
+    attr_reader :random
+
+    def initialize(seed)
+      @random = Random.new(seed)
+    end
+
+    def pick(list) = list[@random.rand(list.length)]
+    def chance(percent) = @random.rand(100) < percent
+    def some(max) = Array.new(@random.rand(max + 1)) { yield }
+
+    def string(max = 5, except: nil)
+      text = some(max) { pick(CHARACTERS) }.join
+      except ? text.gsub(except, "") : text
+    end
+
+    def escaped(quote = nil)
+      string.gsub(/[&<>"'\r]/) do |c|
+        case c
+        when "&" then pick(["&amp;", "&#38;", "&#x26;"])
+        when "<" then "&lt;"
+        when ">" then (pick([">", "&gt;"]) == ">" && quote) ? ">" : "&gt;"
+        when '"', "'" then (quote == c) ? "&##{c.ord};" : c
+        else pick(["\r", "&#xD;"])
+        end
+      end
+    end
+
+    # A well-formed document, more often than not
+    def document(cdata: true, damage: true)
+      text = +""
+      text << pick(["<?xml version='1.0'?>", "<?xml version=\"1.0\" encoding='UTF-8' ?>\n", "<?xml version='1.0' standalone='yes'?>"]) if chance(20)
+      text << misc << element(0, cdata, true) << misc
+      if damage && chance(60)
+        (1 + @random.rand(2)).times do
+          at = @random.rand(text.length + 1)
+          case @random.rand(3)
+          when 0 then text.insert(at, pick(DEBRIS))
+          when 1 then text[at, 1 + @random.rand(3)] = ""
+          else text[at, 1] = pick(DEBRIS)
+          end
+        end
+      end
+      text
+    end
+
+    def misc
+      some(1) { pick(["<!--#{string(3, except: /-/)}-->", "<?t #{string(3, except: /[?]/)}?>", "\n", " "]) }.join
+    end
+
+    def element(depth, cdata, root = false)
+      name = pick(NAMES)
+      out = "<#{name}"
+      out << " xmlns:p='urn:p' xmlns:q=\"urn:q\"" if root
+      out << pick([" xmlns='urn:p'", " xmlns=''", " xmlns:p='urn:q'"]) if chance(8)
+      (NAMES - ["a"]).sample(@random.rand(3), random: @random).each do |attr|
+        quote = pick(['"', "'"])
+        out << pick([" ", "\n ", "  "]) << attr << pick(["=", " = "]) << quote << escaped(quote) << quote
+      end
+      out << " xml:lang='#{pick(["en", "en-US", "EN", "de"])}'" if chance(8)
+      return out << pick(["/>", " />"]) if chance(25)
+
+      out << pick([">", " >"])
+      some((depth > 3) ? 1 : 4) do
+        out << case @random.rand((depth > 3) ? 4 : 9)
+        when 0, 1 then escaped
+        when 2 then cdata ? "<![CDATA[#{string(4, except: /\]/)}]]>" : @random.rand(20).to_s
+        when 3 then pick(["<!--#{string(3, except: /-/)}-->", "<?t #{string(3, except: /[?]/)}?>", "<?u?>"])
+        else element(depth + 1, cdata)
+        end
+      end
+      out << "</#{name}" << pick([">", " >", "\n>"])
+    end
+
+    # A tree made through the API
+    def tree(doc = Nokogiri::XML::Document.new, parent = nil, depth = 0)
+      node = doc.create_element(pick(["a", "b", "x-1", "é"]))
+      (parent || doc).add_child(node)
+      node.add_namespace_definition(pick(["p", "q"]), pick(["urn:p", "urn:&<\"'>q"])) if chance(20)
+      node.default_namespace = "urn:d#{string(2, except: /[\r\n\t ]/)}" if chance(8)
+      ["b", "k", "é"].first(@random.rand(4)).each { |key| node[key] = string }
+      some((depth > 3) ? 1 : 4) do
+        case @random.rand((depth > 3) ? 4 : 8)
+        when 0, 1 then node.add_child(Nokogiri::XML::Text.new(string, doc))
+        when 2 then node.add_child(Nokogiri::XML::CDATA.new(doc, string(4, except: /[\r\]]/) + "."))
+        when 3 then node.add_child(Nokogiri::XML::Comment.new(doc, string(3, except: /[-\r]/)))
+        else tree(doc, node, depth + 1)
+        end
+      end
+      doc
+    end
+
+    AXES = [
+      "child", "descendant", "parent", "ancestor", "following-sibling", "preceding-sibling", "following", "preceding",
+      "attribute", "self", "descendant-or-self", "ancestor-or-self",
+    ].freeze
+    TESTS = ["*", "a", "b", "c", "p:a", "p:*", "q:c", "node()", "text()", "comment()", "processing-instruction()", "processing-instruction('t')"].freeze
+
+    def expression(depth = 0)
+      return primitive if depth > 3
+
+      case @random.rand(14)
+      when 0..5 then nodes(depth)
+      when 6, 7 then "#{expression(depth + 1)} #{pick(["=", "!=", "<", "<=", ">", ">=", "and", "or", "=", "="])} #{expression(depth + 1)}"
+      when 8 then "#{number(depth + 1)} #{pick(["+", "-", "*", "div", "mod"])} #{number(depth + 1)}"
+      when 9 then "(#{expression(depth + 1)})"
+      when 10 then boolean(depth + 1)
+      when 11 then number(depth + 1)
+      when 12 then text(depth + 1)
+      else chance(10) ? "-#{expression(depth + 1)}" : primitive
+      end
+    end
+
+    def primitive
+      pick(["0", "1", "2", "3", "1.5", ".5", "-1", "-2.5", "10", "''", "'a'", "'12'", "' 3 '", "'-1.5'", "'x y'", "'1e3'", "'+1'", "'é'", ".", "true()"])
+    end
+
+    def nodes(depth)
+      return pick(["(#{nodes(depth + 1)})[#{predicate(depth + 1)}]", "#{nodes(depth + 1)} | #{nodes(depth + 1)}"]) if depth < 3 && chance(12)
+
+      start = pick(["", "", "", "/", "//", ".//", "../", "./"])
+      start + Array.new(1 + @random.rand(3)) { step(depth) }.join(pick(["/", "/", "//"]))
+    end
+
+    def step(depth)
+      axis = pick(["", "", "", "@", *AXES.map { |a| "#{a}::" }])
+      out = "#{axis}#{pick(TESTS)}"
+      out += "[#{predicate(depth + 1)}]" while chance(25)
+      out
+    end
+
+    def predicate(depth)
+      return expression(depth) if depth < 4 && chance(40)
+
+      pick(["1", "2", "last()", "position() < 3", "position() = last()", "position() mod 2 = 1", "last() - 1", "@b", "not(@b)", ". = 'a'", "a", "count(*) > 1", "self::a"])
+    end
+
+    def boolean(depth)
+      pick([
+        -> { "boolean(#{expression(depth)})" }, -> { "not(#{expression(depth)})" }, -> { "lang('en')" }, -> { "lang('EN-us')" }, -> { "false()" },
+        -> { "contains(#{text(depth)}, #{text(depth)})" }, -> { "starts-with(#{text(depth)}, #{text(depth)})" },
+      ]).call
+    end
+
+    def number(depth)
+      return primitive if depth > 3
+
+      pick([
+        -> { "count(#{nodes(depth)})" }, -> { "sum(#{nodes(depth)})" }, -> { "number(#{expression(depth)})" }, -> { "position()" }, -> { "last()" },
+        -> { "string-length(#{text(depth)})" }, -> { "round(#{expression(depth)})" }, -> { "floor(#{expression(depth)})" },
+        -> { "ceiling(#{expression(depth)})" }, -> { primitive }, -> { "count(#{expression(depth)})" }, -> { "number()" }, -> { "1 div 0" },
+      ]).call
+    end
+
+    def text(depth)
+      return pick(["''", "'a'", "'ab1'", "name()", "string()", "'x y'"]) if depth > 3
+
+      pick([
+        -> { "string(#{expression(depth)})" }, -> { "concat(#{expression(depth)}, #{text(depth)})" }, -> { "name(#{nodes(depth)})" },
+        -> { "local-name(#{nodes(depth)})" }, -> { "namespace-uri(#{nodes(depth)})" }, -> { "normalize-space(#{text(depth)})" },
+        -> { "translate(#{text(depth)}, 'ab1', 'x')" }, -> { "substring-before(#{text(depth)}, #{text(depth)})" },
+        -> { "substring-after(#{text(depth)}, #{text(depth)})" }, -> { "substring(#{text(depth)}, #{number(depth)})" },
+        -> { "substring(#{text(depth)}, #{number(depth)}, #{number(depth)})" }, -> { "'ab a1'" }, -> { "string()" },
+      ]).call
+    end
+  end
+
+  Mismatch = Struct.new(:area, :input, :expected, :actual)
+
+  class Run
+    attr_reader :mismatches, :counts
+
+    def initialize(seed, cases)
+      @generator = Generator.new(seed)
+      @cases = cases
+      @mismatches = []
+      @counts = Hash.new(0)
+    end
+
+    def documents
+      strict = Nokogiri::XML::ParseOptions.new.strict.nonet
+      inputs = Array.new(@cases) { @generator.document }
+      Verify.ask(inputs.map { |i| "X #{Verify.encode(i)}" }).zip(inputs) do |answer, input|
+        verdict, detail = answer.split(" ", 2)
+        @counts["documents: #{verdict}"] += 1
+        next if verdict == "skip"
+
+        actual = begin
+          "ok #{Verify.render(Nokogiri::XML::Document.parse(input, nil, nil, strict))}"
+        rescue Nokogiri::XML::SyntaxError => e
+          "no #{e.message}"
+        end
+        expected = (verdict == "no") ? "no #{detail}" : "ok #{Verify.decode(detail)}"
+        next if verdict == "ok-but-namespaces" # Nokogiri may repair these any way it likes
+        next if (verdict == "no") ? actual.start_with?("no") : actual == expected
+
+        @mismatches << Mismatch.new("documents", input, expected, actual)
+      end
+    end
+
+    # What is written has to mean the same to the specification's reader.
+    def serializer
+      trees = Array.new(@cases) { @generator.tree }
+      outputs = trees.map { |doc| doc.to_xml(save_with: Nokogiri::XML::Node::SaveOptions::AS_XML) }
+      Verify.ask(outputs.map { |o| "X #{Verify.encode(o)}" }).each_with_index do |answer, i|
+        verdict, detail = answer.split(" ", 2)
+        @counts["serializer: #{verdict}"] += 1
+        expected = "ok #{Verify.render(trees[i])}"
+        actual = verdict.start_with?("ok") ? "ok #{Verify.decode(detail)}" : answer
+        @mismatches << Mismatch.new("serializer", outputs[i], expected, actual) if actual != expected
+      end
+      strings = Array.new(@cases) { @generator.string(12) }
+      doc = Nokogiri::XML::Document.new
+      doc.encoding = "UTF-8"
+      Verify.ask(strings.map { |s| "T #{Verify.encode(s)}" }).zip(strings) do |answer, string|
+        actual = Nokogiri::XML::Text.new(string, doc).to_xml
+        @mismatches << Mismatch.new("serializer", string, Verify.decode(answer), actual) if actual != Verify.decode(answer)
+      end
+      @counts["serializer: strings"] += strings.length
+    end
+
+    PER_DOCUMENT = 40
+
+    def xpath
+      requests = []
+      cases = []
+      (@cases / PER_DOCUMENT).times do
+        source = @generator.document(cdata: false, damage: false)
+        document = Nokogiri::XML(source)
+        next unless document.errors.empty?
+
+        requests << "D #{Verify.encode(source)}"
+        nodes = number_nodes(document)
+        PER_DOCUMENT.times do
+          at = @generator.random.rand(nodes.length)
+          expression = @generator.expression
+          requests << "P #{at} #{Verify.encode(expression)}"
+          cases << [source, nodes, at, expression]
+        end
+      end
+      numbers = {}.compare_by_identity
+      Verify.ask(requests).zip(cases) do |answer, (source, nodes, at, expression)|
+        expected = Verify.decode(answer)
+        @counts["xpath: #{expected[/\A\w+/]}"] += 1
+        index = numbers[nodes] ||= nodes.each_with_index.to_h { |n, i| [n.pointer_id, i] }
+        actual = evaluate(nodes[at], expression, index)
+        next if same?(expected, actual)
+
+        @mismatches << Mismatch.new("xpath", "#{expression}   at #{at} in #{source.inspect}", expected, actual)
+      end
+    end
+
+    private
+
+    def number_nodes(node, list = [])
+      list << node
+      list.concat(node.attribute_nodes) if node.element?
+      node.children.each { |child| number_nodes(child, list) } if node.document? || node.element?
+      list
+    end
+
+    def evaluate(node, expression, index)
+      case (value = node.xpath(expression, "p" => "urn:p", "q" => "urn:q"))
+      when Nokogiri::XML::NodeSet then "nodes #{value.map { |n| index[n.pointer_id] }.join(" ")}"
+      when Float then value
+      when true, false then "boolean #{value}"
+      else "string #{value}"
+      end
+    rescue Nokogiri::XML::XPath::SyntaxError, RuntimeError
+      "error"
+    end
+
+    def same?(expected, actual)
+      return expected == actual unless actual.is_a?(Float) && expected.start_with?("number ")
+
+      case (text = expected.delete_prefix("number "))
+      when "NaN" then actual.nan?
+      when "Infinity" then actual == Float::INFINITY
+      when "-Infinity" then actual == -Float::INFINITY
+      else (Float(text) <=> actual)&.zero?
+      end
+    end
+  end
+end
+
+options = { seed: Random.new_seed % 1_000_000, cases: 20_000, show: 20 }
+names = OptionParser.new do |o|
+  o.on("--seed N", Integer)
+  o.on("--cases N", Integer)
+  o.on("--show N", Integer)
+end.parse!(into: options)
+areas = names.empty? ? ["documents", "serializer", "xpath"] : names
+abort("Run `lake build` in #{__dir__} first") unless File.executable?(Verify::SPEC)
+
+run = Verify::Run.new(options[:seed], options[:cases])
+areas.each { |area| run.public_send(area) }
+known, unknown = run.mismatches.partition { |m| Verify::KNOWN.any? { |area, _, test| area == m.area && test.call(m) } }
+puts "seed #{options[:seed]}, engine #{(defined?(Nokogiri::ENGINE) && Nokogiri::ENGINE) || "native"}"
+run.counts.sort.each { |name, count| puts "  #{name}: #{count}" }
+Verify::KNOWN.each { |area, reason, test| puts "  known: #{known.count { |m| m.area == area && test.call(m) }} #{area}: #{reason}" }
+puts "#{unknown.length} unexplained differences"
+unknown.sort_by { |m| m.input.length }.first(options[:show]).each do |m|
+  puts "- #{m.area}: #{m.input.inspect}", "    spec:     #{m.expected.inspect}", "    nokogiri: #{m.actual.inspect}"
+end
+exit(unknown.empty?)

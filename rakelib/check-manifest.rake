@@ -35,6 +35,7 @@ task :check_manifest, [:verbose] do |_, args|
     test
     tmp
     vendor
+    verification
     [0-9]*
   }
   ignore_files = %w[
