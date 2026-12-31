@@ -178,7 +178,7 @@ module Nokogiri
             parameters = transformer.parameters(@parameters)
             @misplaced.each do |c|
               node = c.element
-              name = node._type == T_ELEMENT ? node._name : "text"
+              name = (node._type == T_ELEMENT) ? node._name : "text"
               transformer.message(
                 XSLT.element?(node) ? "xsl:call-template: misplaced xsl:#{name}\n" : "xsl:call-template: misplaced #{name} element\n",
               )
@@ -360,7 +360,7 @@ module Nokogiri
           def compile_name(style, kind)
             @source = template("name")
             if @source.nil?
-              label = kind == "attribute" ? "XSLT-attribute" : "xsl:#{kind}"
+              label = (kind == "attribute") ? "XSLT-attribute" : "xsl:#{kind}"
               return style.error(@element, "#{label}: The attribute 'name' is missing.\n")
             end
             @namespace = template("namespace")
@@ -454,7 +454,7 @@ module Nokogiri
               next if prefix == false
 
               if uri
-                copy._ns = transformer.result_namespace(uri, prefix == "xmlns" ? "ns_1" : prefix, copy, @element)
+                copy._ns = transformer.result_namespace(uri, (prefix == "xmlns") ? "ns_1" : prefix, copy, @element)
               else
                 transformer.undeclare_default(copy, @element)
               end
@@ -797,7 +797,7 @@ module Nokogiri
             names = { "write" => ["file", "select"], "output" => ["file", "href"] }[@element._name] || ["href"]
             @href = names.filter_map { |name| template(name) }.first
             @settings = ["method", "version", "encoding", "doctype-system", "doctype-public", "standalone", "indent",
-                         "omit-xml-declaration", "cdata-section-elements", "append",].to_h { |n| [n, template(n)] }
+              "omit-xml-declaration", "cdata-section-elements", "append",].to_h { |n| [n, template(n)] }
           end
 
           def run(transformer)
@@ -880,7 +880,7 @@ module Nokogiri
             end
           end
           parent = node._parent
-          nested = parent && parent.equal?(node._document._root) ? content(node) : children(node, false)
+          nested = (parent && parent.equal?(node._document._root)) ? content(node) : children(node, false)
           klass.new(node, @style, nested)
         end
 
@@ -893,7 +893,7 @@ module Nokogiri
             when T_TEXT, T_CDATA then list << Text.new(node, false)
             when T_ELEMENT
               if XSLT.element?(node)
-                node._name == "text" ? literal_text(node, list) : list << instruction(node)
+                (node._name == "text") ? literal_text(node, list) : list << instruction(node)
               elsif extension?(node) then list << extension(node)
               else
                 hidden = @hidden[node]

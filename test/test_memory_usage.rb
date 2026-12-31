@@ -7,6 +7,7 @@ class TestMemoryUsage < Nokogiri::TestCase
   describe "ObjectSpace.memsize_of" do
     it "includes children, attributes, strings, and tag names" do
       skip("memsize_of not defined") unless ObjectSpace.respond_to?(:memsize_of)
+      skip("the nodes of the Ruby engine are objects of their own") if Nokogiri::ENGINE == "ruby"
 
       base_size = ObjectSpace.memsize_of(Nokogiri::XML(<<~XML))
         <root>

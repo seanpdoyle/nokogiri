@@ -65,11 +65,11 @@ module Nokogiri
             end
 
             def month_length(year, month)
-              month == 2 && leap?(year) ? 29 : MONTH_LENGTHS[month - 1]
+              (month == 2 && leap?(year)) ? 29 : MONTH_LENGTHS[month - 1]
             end
 
             def yday(year, month, day)
-              MONTH_LENGTHS.first(month - 1).sum + (month > 2 && leap?(year) ? 1 : 0) + day
+              MONTH_LENGTHS.first(month - 1).sum + ((month > 2 && leap?(year)) ? 1 : 0) + day
             end
 
             # --- the functions ------------------------------------------------------------------
@@ -87,7 +87,7 @@ module Nokogiri
             end
 
             def year(source = nil)
-              part(source, [DATE_TIME, DATE, YEAR_MONTH, YEAR]) { |v| v.year <= 0 ? v.year - 1 : v.year }
+              part(source, [DATE_TIME, DATE, YEAR_MONTH, YEAR]) { |v| (v.year <= 0) ? v.year - 1 : v.year }
             end
 
             def leap_year(source = nil)
@@ -256,7 +256,7 @@ module Nokogiri
               year = 1 - year if fields["neg"]
               value = Value.new(
                 type, year, (fields["mon"] || 1).to_i, (fields["day"] || 1).to_i, fields["hour"].to_i, fields["min"].to_i,
-                fields["sec"].to_f, 0, false,
+                fields["sec"].to_f, 0, false
               )
               return if !value.mon.between?(1, 12) || !value.day.between?(1, 31)
               return if type & DATE == DATE && value.day > month_length(year, value.mon)
@@ -281,7 +281,7 @@ module Nokogiri
 
             def parse_duration(source)
               match = DURATION.match(source) or return
-              return if source.end_with?("T") || source.end_with?("P")
+              return if source.end_with?("T", "P")
 
               seconds = (match[:h].to_i * 3600) + (match[:mi].to_i * 60) + match[:s].to_f
               days, seconds = seconds.divmod(DAY_SECONDS)
@@ -377,7 +377,7 @@ module Nokogiri
             end
 
             def format_year(year)
-              year <= 0 ? "-#{(1 - year).to_s.rjust(4, "0")}" : year.to_s.rjust(4, "0")
+              (year <= 0) ? "-#{(1 - year).to_s.rjust(4, "0")}" : year.to_s.rjust(4, "0")
             end
 
             def two(number)
@@ -395,18 +395,18 @@ module Nokogiri
             end
 
             def fraction(nanoseconds)
-              nanoseconds > 0 ? ".#{nanoseconds.to_s.rjust(9, "0").sub(/0+\z/, "")}" : ""
+              (nanoseconds > 0) ? ".#{nanoseconds.to_s.rjust(9, "0").sub(/0+\z/, "")}" : ""
             end
 
             def optional_zone(value)
-              value.zoned || value.zone != 0 ? format_zone(value.zone) : ""
+              (value.zoned || value.zone != 0) ? format_zone(value.zone) : ""
             end
 
             def format_zone(minutes)
               return "Z" if minutes == 0
 
               hour, min = minutes.abs.divmod(60)
-              "#{minutes < 0 ? "-" : "+"}#{two(hour)}:#{two(min)}"
+              "#{(minutes < 0) ? "-" : "+"}#{two(hour)}:#{two(min)}"
             end
 
             def format_duration(duration)

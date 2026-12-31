@@ -80,7 +80,7 @@ module Nokogiri
         attr_accessor :name, :uri, :match, :mode, :priority, :position, :style, :element, :params, :content, :inherited
 
         def label
-          @name ? "name #{@uri ? "{#{@uri}}" : ""}#{@name}" : "name #{@match}"
+          @name ? "name #{"{#{@uri}}" if @uri}#{@name}" : "name #{@match}"
         end
       end
 
@@ -113,7 +113,7 @@ module Nokogiri
         UNDEFINED = :undefined
 
         OUTPUT = [:method, :method_uri, :version, :encoding, :doctype_system, :doctype_public, :standalone, :indent,
-                  :omit_declaration,].freeze
+          :omit_declaration,].freeze
 
         attr_reader :log, :doc, :parent, :imports, :templates, :named, :variables, :keys, :attribute_sets, :space, :aliases,
           :default_alias, :cdata, :extensions, :literal, :forwards_compatible, :formats, :functions
@@ -187,7 +187,7 @@ module Nokogiri
         def namespaces(element)
           @scopes[element] ||= begin
             parent = element._parent
-            scope = parent && parent._type == T_ELEMENT ? namespaces(parent) : { "xml" => XML_NS }
+            scope = (parent && parent._type == T_ELEMENT) ? namespaces(parent) : { "xml" => XML_NS }
             defs = element._nsdefs
             if defs&.any?(&:_prefix)
               scope = scope.dup
@@ -269,7 +269,7 @@ module Nokogiri
           @compiler = Compiler.new(self)
           unless @processed[doc]
             @processed[doc] = true
-            preprocess(root, root._name == "stylesheet" && stylesheet ? root : nil)
+            preprocess(root, (root._name == "stylesheet" && stylesheet) ? root : nil)
           end
           return top_level(root) if stylesheet
 
@@ -299,7 +299,7 @@ module Nokogiri
         def exclude(element, xslt)
           list = element._attr_ns("exclude-result-prefixes", xslt ? nil : NAMESPACE)&._value or return 0
           list.split(/[ \t\r\n]+/).reject(&:empty?).count do |prefix|
-            ns = element._find_ns(prefix == "#default" ? nil : prefix)
+            ns = element._find_ns((prefix == "#default") ? nil : prefix)
             if ns.nil?
               @log.warning(element, "xsl:exclude-result-prefixes : undefined namespace #{prefix}\n")
               next
@@ -313,12 +313,12 @@ module Nokogiri
         def extension_prefixes(element, xslt)
           list = element._attr_ns("extension-element-prefixes", xslt ? nil : NAMESPACE)&._value or return
           list.split(/[ \t\r\n]+/).reject(&:empty?).each do |prefix|
-            ns = element._find_ns(prefix == "#default" ? nil : prefix)
+            ns = element._find_ns((prefix == "#default") ? nil : prefix)
             if ns.nil?
               @log.warning(element, "xsl:extension-element-prefix : undefined namespace #{prefix}\n")
               next
             end
-            @extensions[prefix == "#default" ? nil : prefix] = ns._href
+            @extensions[(prefix == "#default") ? nil : prefix] = ns._href
           end
         end
 
@@ -508,7 +508,7 @@ module Nokogiri
           elsif child._type == T_ELEMENT
             error(child, "The element '#{child._name}' is not allowed at this position.\n")
           else
-            error(child, "The #{child._type == T_TEXT || child._type == T_CDATA ? "text" : ""} node is not allowed at this position.\n")
+            error(child, "The #{"text" if child._type == T_TEXT || child._type == T_CDATA} node is not allowed at this position.\n")
           end
         end
 
@@ -741,8 +741,8 @@ module Nokogiri
           end
 
           element = template.element
-          scope = element._type == T_ELEMENT ? namespaces(element) : { "xml" => XML_NS }
-          element = element._type == T_ELEMENT ? element : element._root
+          scope = (element._type == T_ELEMENT) ? namespaces(element) : { "xml" => XML_NS }
+          element = (element._type == T_ELEMENT) ? element : element._root
           Pattern.compile(template.match, element, scope, @log)&.each do |alternative|
             alternative.priority = template.priority if template.priority
             alternative.template = template

@@ -58,8 +58,8 @@ module Nokogiri
           end
 
           def inspect = "#<Pattern #{@type}>"
-          def eql?(pattern) = equal?(pattern)
-          def ==(pattern) = equal?(pattern)
+          def eql?(other) = equal?(other)
+          def ==(other) = equal?(other)
           def hash = @id
         end
 
@@ -145,7 +145,7 @@ module Nokogiri
         #### derivatives
 
         # <name
-        def open(pattern, ns, name)
+        def descend(pattern, ns, name)
           case pattern.type
           when :empty, :not_allowed, :text, :data, :value, :list, :attribute then return @not_allowed
           when :element
@@ -157,22 +157,22 @@ module Nokogiri
           return known if known
 
           result = case pattern.type
-          when :choice then pattern.one.reduce(@not_allowed) { |sum, member| choice(sum, open(member, ns, name)) }
+          when :choice then pattern.one.reduce(@not_allowed) { |sum, member| choice(sum, descend(member, ns, name)) }
           when :group
             one, other = pattern.one, pattern.other
-            first = extend_after(open(one, ns, name)) { |rest| group(rest, other) }
-            one.nullable ? choice(first, open(other, ns, name)) : first
+            first = extend_after(descend(one, ns, name)) { |rest| group(rest, other) }
+            one.nullable ? choice(first, descend(other, ns, name)) : first
           when :interleave
             one, other = pattern.one, pattern.other
             choice(
-              extend_after(open(one, ns, name)) { |rest| interleave(rest, other) },
-              extend_after(open(other, ns, name)) { |rest| interleave(one, rest) }
+              extend_after(descend(one, ns, name)) { |rest| interleave(rest, other) },
+              extend_after(descend(other, ns, name)) { |rest| interleave(one, rest) },
             )
           when :one_or_more
             again = choice(pattern, @empty)
-            extend_after(open(pattern.one, ns, name)) { |rest| group(rest, again) }
+            extend_after(descend(pattern.one, ns, name)) { |rest| group(rest, again) }
           else
-            extend_after(open(pattern.one, ns, name)) { |rest| after(rest, pattern.other) }
+            extend_after(descend(pattern.one, ns, name)) { |rest| after(rest, pattern.other) }
           end
           @opened.clear if @opened.length > MEMO_LIMIT
           @opened[key] = result
@@ -187,11 +187,11 @@ module Nokogiri
             combine = pattern.type
             choice(
               send(combine, attribute_seen(one, ns, name, text, checker), other),
-              send(combine, one, attribute_seen(other, ns, name, text, checker))
+              send(combine, one, attribute_seen(other, ns, name, text, checker)),
             )
           when :one_or_more then group(attribute_seen(pattern.one, ns, name, text, checker), choice(pattern, @empty))
           when :attribute
-            NameClass.include?(pattern.one, ns, name) && matches_text?(pattern.other, text, checker) ? @empty : @not_allowed
+            (NameClass.include?(pattern.one, ns, name) && matches_text?(pattern.other, text, checker)) ? @empty : @not_allowed
           else @not_allowed
           end
         end
@@ -231,7 +231,7 @@ module Nokogiri
           when :one_or_more then group(text_seen(pattern.one, text, checker), choice(pattern, @empty))
           when :value then pattern.one.call(text, checker) ? @empty : @not_allowed
           when :data
-            pattern.one.call(text, checker) && !(pattern.other && matches_text?(pattern.other, text, checker)) ? @empty : @not_allowed
+            (pattern.one.call(text, checker) && !(pattern.other && matches_text?(pattern.other, text, checker))) ? @empty : @not_allowed
           when :list
             rest = text.split(/[ \t\n\r]+/).reject(&:empty?).reduce(pattern.one) { |left, word| text_seen(left, word, checker) }
             rest.nullable ? @empty : @not_allowed
@@ -284,7 +284,7 @@ module Nokogiri
 
         private
 
-        def members(pattern) = pattern.type == :choice ? pattern.one : [pattern]
+        def members(pattern) = (pattern.type == :choice) ? pattern.one : [pattern]
 
         def create(kind, type, one = nil, other = nil)
           kind.new(@count += 1, type, one, other)

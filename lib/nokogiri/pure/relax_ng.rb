@@ -36,7 +36,7 @@ module Nokogiri
 
         # Stops at the first thing that does not match, since nothing after it can be judged.
         def walk(root)
-          pattern = open(@start, root, nil) or return
+          pattern = descend(@start, root, nil) or return
           stack = [Frame.new(root, children(root), 0)]
           until stack.empty?
             frame = stack.last
@@ -48,7 +48,7 @@ module Nokogiri
             elsif child.is_a?(String)
               pattern = text(pattern, child, frame) or return
             else
-              pattern = open(pattern, child, frame.node) or return
+              pattern = descend(pattern, child, frame.node) or return
               stack << Frame.new(child, children(child), 0)
             end
           end
@@ -61,7 +61,7 @@ module Nokogiri
             case child._type
             when T_ELEMENT then list << child
             when T_TEXT, T_CDATA, T_ENTITY_REF
-              content = child._type == T_ENTITY_REF ? child._text_content : child._content
+              content = (child._type == T_ENTITY_REF) ? child._text_content : child._content
               list.last.is_a?(String) ? list[-1] += content : list << content
             end
           end
@@ -69,10 +69,10 @@ module Nokogiri
           list
         end
 
-        def open(pattern, node, parent)
+        def descend(pattern, node, parent)
           ns = node._ns&._href || ""
           name = node._name
-          opened = @patterns.open(pattern, ns, name)
+          opened = @patterns.descend(pattern, ns, name)
           return unexpected(pattern, node, parent, ns, name) if opened.equal?(@patterns.not_allowed)
 
           @checker.node = node

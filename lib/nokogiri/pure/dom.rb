@@ -202,7 +202,7 @@ module Nokogiri
             warn(
               "Passing a Node as the second parameter to Node.new is deprecated. Please pass a Document instead, " \
                 "or prefer an alternative constructor like Node#add_child. This will become an error in Nokogiri v1.17.0.",
-              uplevel: 1, category: :deprecated
+              uplevel: 1, category: :deprecated,
             )
           end
 
@@ -222,9 +222,7 @@ module Nokogiri
       attr_accessor :_type, :_name, :_parent, :_next, :_prev, :_last, :_attrs, :_ns, :_nsdefs, :_content, :_line, :_ghost
       attr_writer :_first, :_document
 
-      def _first
-        @_first
-      end
+      attr_reader :_first
 
       def _document
         @document
@@ -327,7 +325,7 @@ module Nokogiri
         node = _first
         while node
           yield node
-          if (child = node._type == Pure::T_ELEMENT ? node._first : nil)
+          if (child = (node._type == Pure::T_ELEMENT) ? node._first : nil)
             node = child
           else
             until (nxt = node._next)
@@ -497,7 +495,7 @@ module Nokogiri
         copy._setup(@_type, doc)
         copy._name = @_name
         copy._content = @_content.is_a?(String) ? @_content.dup : @_content
-        copy._line = @_type == Pure::T_ELEMENT ? @_line : 0
+        copy._line = (@_type == Pure::T_ELEMENT) ? @_line : 0
         return Pure.decorated(copy, doc) if level == 0 || @_type != Pure::T_ELEMENT
 
         copy._parent = target_parent # makes in-scope lookups work before the node is linked
@@ -630,9 +628,7 @@ module Nokogiri
         !@_type.nil?
       end
 
-      def document
-        @document
-      end
+      attr_reader :document
 
       def element_children
         list = []
@@ -698,7 +694,11 @@ module Nokogiri
         when Pure::T_DOCUMENT, Pure::T_HTML_DOCUMENT, Pure::T_FRAGMENT
           -1
         else
-          @_prev ? @_prev.line : (@_parent ? @_parent.line : -1)
+          if @_prev
+            @_prev.line
+          else
+            (@_parent ? @_parent.line : -1)
+          end
         end
       end
 
@@ -733,7 +733,10 @@ module Nokogiri
       end
 
       def native_content=(content)
-        return @_ghost.native_content = content if @_ghost
+        if @_ghost
+          @_ghost.native_content = content
+          return
+        end
 
         str = Pure.cstr(content)
         case @_type
@@ -1085,7 +1088,7 @@ module Nokogiri
 
         buf = +""
         while node
-          buf << (node._type == Pure::T_ENTITY_REF ? node._entity_text : node._content)
+          buf << ((node._type == Pure::T_ENTITY_REF) ? node._entity_text : node._content)
           node = node._next
         end
         buf
@@ -1329,7 +1332,7 @@ module Nokogiri
       end
 
       def _copy_document
-        copy = Class.instance_method(:allocate).bind_call(@_type == Pure::T_HTML_DOCUMENT ? HTML4::Document : XML::Document)
+        copy = Class.instance_method(:allocate).bind_call((@_type == Pure::T_HTML_DOCUMENT) ? HTML4::Document : XML::Document)
         copy.initialize_copy_with_args(self, 1)
         copy
       end
@@ -1387,7 +1390,7 @@ module Nokogiri
           warn(
             "Passing a Node as the #{position} parameter to #{method} is deprecated. Please pass a Document " \
               "instead. This will become an error in Nokogiri v1.17.0.",
-            uplevel: 2, category: :deprecated
+            uplevel: 2, category: :deprecated,
           )
         end
 
@@ -1534,12 +1537,14 @@ module Nokogiri
           end
           visit.call(root)
           root._attrs&.each(&visit)
-          root._each_descendant do |d|
-            next unless d._type == T_ELEMENT
+          if root._type == T_ELEMENT
+            root._each_descendant do |d|
+              next unless d._type == T_ELEMENT
 
-            visit.call(d)
-            d._attrs&.each(&visit)
-          end if root._type == T_ELEMENT
+              visit.call(d)
+              d._attrs&.each(&visit)
+            end
+          end
         end
 
         def declared_within?(node, root, ns)
@@ -1711,7 +1716,6 @@ module Nokogiri
           node = node._parent
         end
         return if steps.empty?
-
 
         "/" + steps.reverse.join("/")
       end

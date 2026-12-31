@@ -51,8 +51,8 @@ module Nokogiri
 
           str.gsub(REFERENCE) do
             match = Regexp.last_match
-            if match[1] then code_point(match[1].length > 8 ? 0x110000 : match[1].to_i(16))
-            elsif match[2] then code_point(match[2].length > 10 ? 0x110000 : match[2].to_i)
+            if match[1] then code_point((match[1].length > 8) ? 0x110000 : match[1].to_i(16))
+            elsif match[2] then code_point((match[2].length > 10) ? 0x110000 : match[2].to_i)
             else
               name = match[3]
               text, length = named(name, attribute, match[4] == "=")
@@ -345,7 +345,7 @@ module Nokogiri
         elsif @ss.match?(/<!DOCTYPE/i)
           doctype(false)
         else
-          @ss.pos += @src.getbyte(@ss.pos + 1) == 0x21 ? 2 : 1
+          @ss.pos += (@src.getbyte(@ss.pos + 1) == 0x21) ? 2 : 1
           bogus_comment
         end
       end
@@ -767,7 +767,7 @@ module Nokogiri
           doc = node._document
           raise "error parsing fragment (1)" if node._type == T_FRAGMENT
 
-          input = Input.new(source, doc._encoding || (source.encoding == Encoding::UTF_8 ? "UTF-8" : nil))
+          input = Input.new(source, doc._encoding || ((source.encoding == Encoding::UTF_8) ? "UTF-8" : nil))
           root = Pure.new_element(ROOT, doc)
           builder = HTMLTreeBuilder.new(doc, options, doc.errors, root: root)
           parser = new(input.text, builder, options, fixed: true, encoding: "UTF-8", invalid: input.invalid, doc: doc)
@@ -865,7 +865,8 @@ module Nokogiri
         false
       end
 
-      def html_doctype(_name, _public_id, _system_id); end
+      def html_doctype(_name, _public_id, _system_id)
+      end
 
       def ignorable_html_whitespace?(_name, _allow)
         false

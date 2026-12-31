@@ -131,7 +131,7 @@ module Nokogiri
       ).tap { |f| f.default = FOREIGN }.freeze
       MATHML_FLAGS = Hash.new(FOREIGN).merge(
         "mi" => point | MATHML_TEXT, "mo" => point | MATHML_TEXT, "mn" => point | MATHML_TEXT,
-        "ms" => point | MATHML_TEXT, "mtext" => point | MATHML_TEXT, "annotation-xml" => point | ANNOTATION,
+        "ms" => point | MATHML_TEXT, "mtext" => point | MATHML_TEXT, "annotation-xml" => point | ANNOTATION
       ).tap { |f| f.default = FOREIGN }.freeze
 
       SVG_TAGS = %w[
@@ -251,9 +251,9 @@ module Nokogiri
         @s.pos = 3 if @source.byteslice(0, 3) == "\uFEFF"
         @doc = doc
         @root = root
-        @max_attributes = max_attributes < 0 ? Float::INFINITY : max_attributes
-        @max_errors = max_errors < 0 ? Float::INFINITY : max_errors
-        @max_depth = max_tree_depth < 0 ? Float::INFINITY : max_tree_depth
+        @max_attributes = (max_attributes < 0) ? Float::INFINITY : max_attributes
+        @max_errors = (max_errors < 0) ? Float::INFINITY : max_errors
+        @max_depth = (max_tree_depth < 0) ? Float::INFINITY : max_tree_depth
         @scripting = parse_noscript_content_as_text ? true : false
 
         @errors = []
@@ -381,7 +381,7 @@ module Nokogiri
         while found.length < @max_errors && (at = @source.byteindex(BAD_INPUT, pos))
           char = Regexp.last_match(0)
           code = char.ord
-          name = code < 0xA0 ? "control-character-in-input-stream" : "noncharacter-in-input-stream"
+          name = (code < 0xA0) ? "control-character-in-input-stream" : "noncharacter-in-input-stream"
           found << [at, name, at, format(HTML5Errors::TOKENIZER[name], code)]
           pos = at + char.bytesize
         end
@@ -402,14 +402,14 @@ module Nokogiri
       def position(pos)
         @newlines ||= newlines(@source)
         line = @newlines.bsearch_index { |at| at >= pos } || @newlines.length
-        first = line == 0 ? 0 : @newlines[line - 1] + 1
+        first = (line == 0) ? 0 : @newlines[line - 1] + 1
         column = 1
         before = @source.byteslice(first, pos - first)
         before = before.delete_prefix("\uFEFF") if first == 0
         return [line + 1, before.length + 1] unless before.include?("\t")
 
         before.each_char do |c|
-          column = c == "\t" ? ((column / HTML5Errors::TAB_STOP) + 1) * HTML5Errors::TAB_STOP : column + 1
+          column = (c == "\t") ? ((column / HTML5Errors::TAB_STOP) + 1) * HTML5Errors::TAB_STOP : column + 1
         end
         [line + 1, column]
       end
@@ -439,9 +439,9 @@ module Nokogiri
         @binary ||= @original.b
         first = pos
         first -= 1 if first > 0 && (first == @binary.bytesize || @binary.getbyte(first) == 10)
-        first = first <= 0 ? 0 : (@binary.byterindex("\n", first) || -1) + 1
+        first = (first <= 0) ? 0 : (@binary.byterindex("\n", first) || -1) + 1
         last = @binary.byteindex("\n", pos) || @binary.bytesize
-        last > first ? @original.byteslice(first, last - first) : ""
+        (last > first) ? @original.byteslice(first, last - first) : ""
       end
 
       # [position in the decoded text, how much further along the same place is in the input], wherever
@@ -451,7 +451,12 @@ module Nokogiri
 
         input = @original.dup.force_encoding(Encoding::UTF_8)
         invalid = []
-        input = input.scrub { |bad| invalid << bad; REPLACEMENT } if @invalid
+        if @invalid
+          input = input.scrub { |bad|
+            invalid << bad
+            REPLACEMENT
+          }
+        end
         binary = @original.b
         found = []
         @invalid_errors = []
@@ -498,14 +503,14 @@ module Nokogiri
           when :char then "Character tokens aren't legal here"
           when :null then "Null bytes are not allowed in HTML5"
           when :eof then "Premature end of file.#{open_tags}"
-          else "#{type == :start ? "Start" : "End"} tag '#{name}' isn't allowed here.#{open_tags}"
+          else "#{(type == :start) ? "Start" : "End"} tag '#{name}' isn't allowed here.#{open_tags}"
           end
         end
-        @errors << [type == :char ? pos + 1 : @s.pos, "generic-parser", pos, message]
+        @errors << [(type == :char) ? pos + 1 : @s.pos, "generic-parser", pos, message]
       end
 
       def open_tags
-        " Currently open tags: #{@open.map { |n| n._name == "foreignObject" ? "foreignobject" : n._name }.join(", ")}."
+        " Currently open tags: #{@open.map { |n| (n._name == "foreignObject") ? "foreignobject" : n._name }.join(", ")}."
       end
 
       def character_errors(str, pos)
@@ -805,7 +810,7 @@ module Nokogiri
         while length > 1
           if (found = HTML5_ENTITIES[name[0, length]])
             after = start + 1 + length
-            following = length < name.length ? name.getbyte(length) : s.peek_byte
+            following = (length < name.length) ? name.getbyte(length) : s.peek_byte
             if attribute && (length < name.length || following == 61)
               s.pos = after
               return "&#{name[0, length]}"
@@ -831,13 +836,13 @@ module Nokogiri
           tokenizer_error("absence-of-digits-in-numeric-character-reference", start, text, hex ? "hexadecimal " : "", read: s.pos)
           return text
         end
-        code = digits.length > 9 && digits.delete_prefix("0").length > 9 ? digits.sub(/\A0+/, "")[0, 9] : digits
+        code = (digits.length > 9 && digits.delete_prefix("0").length > 9) ? digits.sub(/\A0+/, "")[0, 9] : digits
         code = code.to_i(hex ? 16 : 10)
         unless s.skip(/;/)
           text = @source.byteslice(start, s.pos - start)
           tokenizer_error("missing-semicolon-after-character-reference", start, text, read: s.pos)
         end
-        text = @max_errors == 0 ? "" : @source.byteslice(start, s.pos - start)
+        text = (@max_errors == 0) ? "" : @source.byteslice(start, s.pos - start)
 
         if code == 0
           tokenizer_error("null-character-reference", start, text, read: s.pos)
@@ -961,7 +966,7 @@ module Nokogiri
         if s.skip(/--/) then comment_token
         elsif s.skip(/doctype/i) then doctype_token
         elsif s.match?(/\[CDATA\[/)
-          if @open.length == 1 && @context ? @context_flags & FOREIGN != 0 : (@flags.last || 0) & FOREIGN != 0
+          if (@open.length == 1 && @context) ? @context_flags & FOREIGN != 0 : (@flags.last || 0) & FOREIGN != 0
             s.pos += 7
             cdata_section
           else
@@ -985,7 +990,7 @@ module Nokogiri
         s = @s
         start = s.pos
         if s.match?(/-?>/)
-          tokenizer_error("abrupt-closing-of-empty-comment", s.pos + s.matched_size - 1, s.matched_size == 1 ? ">" : "->")
+          tokenizer_error("abrupt-closing-of-empty-comment", s.pos + s.matched_size - 1, (s.matched_size == 1) ? ">" : "->")
           s.pos += s.matched_size
           return comment(+"")
         end
@@ -998,11 +1003,14 @@ module Nokogiri
           content = s.rest
           s.terminate
         end
-        comment_errors(content, start, last ? (bang ? "--!>" : "-->") : "") if @max_errors != 0
+        if @max_errors != 0
+          ending = bang ? "--!>" : "-->" if last
+          comment_errors(content, start, ending || "")
+        end
         if bang then tokenizer_error("incorrectly-closed-comment", last)
         elsif last.nil?
           tokenizer_error("eof-in-comment", s.pos)
-          content = content.sub(/--?!?\z/) { |m| m == "-!" ? m : "" }
+          content = content.sub(/--?!?\z/) { |m| (m == "-!") ? m : "" }
         end
         content = content.gsub("\0", REPLACEMENT) if content.include?("\0")
         comment(content)
@@ -1087,7 +1095,10 @@ module Nokogiri
           end
 
           if kind == "public"
-            public_id = doctype_identifier(quote, "public") { |id| public_id = id; quirks = true }
+            public_id = doctype_identifier(quote, "public") { |id|
+              public_id = id
+              quirks = true
+            }
             spaced = s.skip(/[\t\n\f ]+/)
             throw(:done) if s.skip(/>/)
             quote = s.peek_byte
@@ -1102,7 +1113,10 @@ module Nokogiri
               bogus_doctype
             end
           end
-          system_id = doctype_identifier(quote, "system") { |id| system_id = id; quirks = true }
+          system_id = doctype_identifier(quote, "system") { |id|
+            system_id = id
+            quirks = true
+          }
           s.skip(/[\t\n\f ]+/)
           throw(:done) if s.skip(/>/)
           (quirks = doctype_eof) if s.eos?
@@ -1131,12 +1145,12 @@ module Nokogiri
         s = @s
         s.pos += 1
         pos = s.pos
-        id = replace_nulls(s.scan(quote == 34 ? /[^">]*/ : /[^'>]*/), pos)
+        id = replace_nulls(s.scan((quote == 34) ? /[^">]*/ : /[^'>]*/), pos)
         case s.peek_byte
         when quote then s.pos += 1
         when 62
           yield id
-          tokenizer_error("abrupt-doctype-#{kind}-identifier", s.pos, quote == 34 ? 'quotation mark (")' : "apostrophe (')")
+          tokenizer_error("abrupt-doctype-#{kind}-identifier", s.pos, (quote == 34) ? 'quotation mark (")' : "apostrophe (')")
           s.pos += 1
           throw(:done)
         else
@@ -1513,7 +1527,11 @@ module Nokogiri
         i = @open.length - 1
         while i >= 0
           last = i == 0
-          name = last && @context ? (@context[1].nil? ? @context[0] : nil) : @names[i]
+          name = if last && @context
+            @context[1].nil? ? @context[0] : nil
+          else
+            @names[i]
+          end
           case name
           when "select"
             unless last
@@ -1542,7 +1560,7 @@ module Nokogiri
 
       # The namespace of the current node, or of the context element if only the root is open.
       def current_flags
-        @context && @open.length == 1 ? @context_flags : @flags.last || 0
+        (@context && @open.length == 1) ? @context_flags : @flags.last || 0
       end
 
       # --- tokens: text ---------------------------------------------------------------------------
@@ -1715,13 +1733,11 @@ module Nokogiri
         @ignore_newline = false
         flags = current_flags
         if flags & FOREIGN != 0
-          append_text(str, :cdata, @token_pos)
-          @frameset_ok = false
         else
           reconstruct_formatting
-          append_text(str, :cdata, @token_pos)
-          @frameset_ok = false
         end
+        append_text(str, :cdata, @token_pos)
+        @frameset_ok = false
       end
 
       def null_character
@@ -1850,7 +1866,7 @@ module Nokogiri
           return start_tag(name, attrs, self_closing)
         end
 
-        kind = @context && @open.length == 1 ? @context[1] : @open.last._ns
+        kind = (@context && @open.length == 1) ? @context[1] : @open.last._ns
         name = SVG_TAGS.fetch(name, name) if kind == SVG
         insert_foreign(name, attrs, kind, self_closing)
       end
@@ -1863,7 +1879,7 @@ module Nokogiri
         flush_text if @text
         @foreign_seen = true
         token_name = name
-        flags = (kind == SVG ? SVG_FLAGS : MATHML_FLAGS)[name]
+        flags = ((kind == SVG) ? SVG_FLAGS : MATHML_FLAGS)[name]
         if attrs
           if flags & ANNOTATION != 0 &&
               ["text/html", "application/xhtml+xml"].include?(attribute(attrs, "encoding")&.downcase(:ascii))
@@ -2358,7 +2374,7 @@ module Nokogiri
         return if attrs.nil?
 
         known = (node._attrs || []).map(&:_name)
-        missing = attrs.each_slice(2).reject { |name, _| known.include?(name) }.flatten(1)
+        missing = attrs.each_slice(2).reject { |pair| known.include?(pair[0]) }.flatten(1)
         add_attributes(node, missing) unless missing.empty?
       end
 
@@ -2516,7 +2532,7 @@ module Nokogiri
             leave_mode
           when :in_select, :in_select_in_table
             return unless select_end_tag(name)
-          when :in_template then return name == "template" ? close_template : parse_error(:end, name)
+          when :in_template then return (name == "template") ? close_template : parse_error(:end, name)
           when :after_body
             if name == "html"
               return parse_error(:end, name) if @context
@@ -2636,8 +2652,8 @@ module Nokogiri
         case name
         when "optgroup"
           pop if @names.last == "option" && @names[-2] == "optgroup"
-          @names.last == "optgroup" ? pop : parse_error(:end, name)
-        when "option" then @names.last == "option" ? pop : parse_error(:end, name)
+          (@names.last == "optgroup") ? pop : parse_error(:end, name)
+        when "option" then (@names.last == "option") ? pop : parse_error(:end, name)
         when "select" then select_in_scope? ? close_select : parse_error(:end, name)
         when "template" then close_template
         else parse_error(:end, name)
@@ -2677,7 +2693,7 @@ module Nokogiri
 
           parse_error(:end, name) if unclosed_elements?
           @mode = :after_body
-          current_flags & FOREIGN == 0 ? end_tag(name) : foreign_end_tag(name)
+          (current_flags & FOREIGN == 0) ? end_tag(name) : foreign_end_tag(name)
         when "form" then close_form
         when "applet", "marquee", "object"
           return parse_error(:end, name) unless in_scope?(name)
@@ -2763,7 +2779,7 @@ module Nokogiri
       end
 
       def namespace(prefix, root, namespaces)
-        namespaces[prefix] ||= prefix == "xml" ? @doc._xml_ns : root._define_ns(prefix, NAMESPACE_URIS.fetch(prefix))
+        namespaces[prefix] ||= (prefix == "xml") ? @doc._xml_ns : root._define_ns(prefix, NAMESPACE_URIS.fetch(prefix))
       end
     end
   end
@@ -2812,7 +2828,7 @@ module Nokogiri
           fragment,
           max_attributes: Integer(max_attributes),
           max_errors: Integer(max_errors),
-          max_tree_depth: depth < 0 ? depth : depth + 1,
+          max_tree_depth: (depth < 0) ? depth : depth + 1,
           parse_noscript_content_as_text: parse_noscript_content_as_text,
         )
         parser.fragment(name, namespace, encoding: encoding, quirks_mode: quirks, form: form)

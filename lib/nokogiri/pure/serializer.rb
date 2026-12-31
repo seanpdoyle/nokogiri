@@ -19,7 +19,7 @@ module Nokogiri
 
       class << self
         def write(node, io, encoding, indent, options)
-          encoding = encoding && Pure.cstr(encoding)
+          encoding &&= Pure.cstr(encoding)
           indent = Pure.cstr(indent)
           options = Integer(options)
           target = nil
@@ -33,7 +33,7 @@ module Nokogiri
 
         def to_utf8(node, encoding, indent, options)
           type = node._type
-          html_doc = (type == T_HTML_DOCUMENT || type == T_DOCUMENT ? node : node._document)._type == T_HTML_DOCUMENT
+          html_doc = ((type == T_HTML_DOCUMENT || type == T_DOCUMENT) ? node : node._document)._type == T_HTML_DOCUMENT
           format = options & FORMAT != 0
           if options & AS_HTML != 0 || (html_doc && options & (AS_XML | AS_XHTML) == 0)
             doc = node.is_a?(XML::Document) ? node : node._document
@@ -83,7 +83,7 @@ module Nokogiri
           io_encoding = io.external_encoding if io.respond_to?(:external_encoding)
           str.force_encoding(io_encoding || Encoding::BINARY)
           io.write(str)
-        rescue StandardError
+        rescue
           # The native writer callback reports failure to libxml2 instead of raising.
           nil
         end
@@ -578,7 +578,7 @@ module Nokogiri
         when 1 then @out << "#PCDATA"
         when 2 then @out << (content._prefix ? "#{content._prefix}:#{content._name}" : content._name)
         else
-          separator = content.type == 3 ? " , " : " | "
+          separator = (content.type == 3) ? " , " : " | "
           @out << "("
           node = content
           loop do
@@ -657,7 +657,7 @@ module Nokogiri
         html = doc.nil? || doc._type == T_HTML_DOCUMENT
         @hex = !html && doc._encoding.nil?
         @regexp = if html then encoding ? TEXT_RE : TEXT_ASCII_RE
-        else encoding && !@hex ? XML_RE : XML_ASCII_RE
+        else (encoding && !@hex) ? XML_RE : XML_ASCII_RE
         end
       end
 
@@ -702,10 +702,10 @@ module Nokogiri
         content = node._content
         parent = node._parent
         name = parent._name if parent && parent._type == T_ELEMENT
-        if node._raw? || (name && (name.casecmp?("script") || name.casecmp?("style")))
-          @out << content
+        @out << if node._raw? || (name && (name.casecmp?("script") || name.casecmp?("style")))
+          content
         else
-          @out << escape(content)
+          escape(content)
         end
       end
 
@@ -963,7 +963,7 @@ module Nokogiri
         local = name.include?(":") ? name.split(":", 2).last : name
         case ns._href
         when XML_NS then "xml:#{local}"
-        when XMLNS_NS then local == "xmlns" ? local : "xmlns:#{local}"
+        when XMLNS_NS then (local == "xmlns") ? local : "xmlns:#{local}"
         when "http://www.w3.org/1999/xlink" then "xlink:#{local}"
         else ns._prefix ? "#{ns._prefix}:#{local}" : name
         end
@@ -979,10 +979,10 @@ module Nokogiri
         content = node._content
         case node._type
         when T_TEXT
-          if raw_parent?(node._parent) || !content.match?(/[&\u00A0<>]/)
-            @out << content
+          @out << if raw_parent?(node._parent) || !content.match?(/[&\u00A0<>]/)
+            content
           else
-            @out << content.gsub(/[&\u00A0<>]/, ESCAPES)
+            content.gsub(/[&\u00A0<>]/, ESCAPES)
           end
         when T_ATTRIBUTE then attribute(node)
         when T_CDATA then @out << "<![CDATA[" << content << "]]>"

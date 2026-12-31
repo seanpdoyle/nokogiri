@@ -130,7 +130,7 @@ module Nokogiri
           end
         end
 
-        NUMBER = /\A[ \t\r\n]*(-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+\-]?[0-9]+)?)[ \t\r\n]*\z/
+        NUMBER = /\A[ \t\r\n]*(-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)[ \t\r\n]*\z/
 
         def number(value)
           case value
@@ -161,7 +161,7 @@ module Nokogiri
 
         def number_to_string(number)
           return "NaN" if number.nan?
-          return number > 0 ? "Infinity" : "-Infinity" if number.infinite?
+          return (number > 0) ? "Infinity" : "-Infinity" if number.infinite?
           return "0" if number == 0
           return number.to_i.to_s if number.abs < 2_147_483_648 && number == number.floor
 
@@ -225,7 +225,8 @@ module Nokogiri
             else a.empty? == b
             end
           elsif b.is_a?(Array) then not_equal?(b, a)
-          else !equal?(a, b)
+          else
+            !equal?(a, b)
           end
         end
 
@@ -277,7 +278,7 @@ module Nokogiri
           end
 
           def sort!(nodes, mixed = false)
-            nodes.length < 2 ? nodes : nodes.replace(sort(nodes, mixed))
+            (nodes.length < 2) ? nodes : nodes.replace(sort(nodes, mixed))
           end
 
           private
@@ -459,7 +460,11 @@ module Nokogiri
           when :div then a / b
           else
             # remainder of a truncating division, which has the sign of the dividend
-            b == 0 || a.infinite? || a.nan? || b.nan? ? Float::NAN : (b.infinite? ? a : a.remainder(b))
+            if b == 0 || a.infinite? || a.nan? || b.nan?
+              Float::NAN
+            else
+              (b.infinite? ? a : a.remainder(b))
+            end
           end
         end
       end
@@ -593,7 +598,7 @@ module Nokogiri
             when :number
               if predicate.is_a?(Literal)
                 n = predicate.literal
-                return n >= 1 && n <= size && n == n.floor ? [nodes[n.to_i - 1]] : []
+                return (n >= 1 && n <= size && n == n.floor) ? [nodes[n.to_i - 1]] : []
               elsif predicate.is_a?(Call) && predicate.last?
                 return [nodes.last]
               end
@@ -615,7 +620,7 @@ module Nokogiri
 
       class Step
         FORWARD = [:child, :descendant, :"descendant-or-self", :following, :"following-sibling", :attribute, :namespace,
-                   :self,].freeze
+          :self,].freeze
 
         attr_reader :axis, :test, :prefix, :name, :predicates
 
@@ -653,7 +658,7 @@ module Nokogiri
         end
 
         def uri(env)
-          @prefix && @prefix != "*" ? env.uri(@prefix) : nil
+          (@prefix && @prefix != "*") ? env.uri(@prefix) : nil
         end
 
         def match?(node, uri)
@@ -898,7 +903,7 @@ module Nokogiri
             predicates.each { |p| out = Predicates.apply(p, out, env) }
             out.reverse! if step.reverse?
             return [out, true, !(axis == :descendant || axis == :"descendant-or-self" || axis == :ancestor ||
-              axis == :"ancestor-or-self" || axis == :following || axis == :preceding)]
+              axis == :"ancestor-or-self" || axis == :following || axis == :preceding),]
           end
 
           result = []
@@ -924,7 +929,7 @@ module Nokogiri
         def unique(nodes)
           seen = {}.compare_by_identity
           nodes.each { |n| seen[n] = true }
-          seen.length == nodes.length ? nodes : seen.keys
+          (seen.length == nodes.length) ? nodes : seen.keys
         end
       end
 
@@ -955,7 +960,7 @@ module Nokogiri
         elsif x >= -0.5 && x < 0 then -0.0
         else
           floor = x.floor
-          (x - floor >= 0.5 ? floor + 1 : floor).to_f
+          ((x - floor >= 0.5) ? floor + 1 : floor).to_f
         end
       end)
 
@@ -967,11 +972,11 @@ module Nokogiri
         "id" => [1..1, ->(env, node, _p, _s, a) { XPath.elements_by_id(env, node, a) }],
         "local-name" => [0..1, lambda { |_e, node, _p, _s, *args|
           n = node_arg.call(args, node)
-          n && [T_ELEMENT, T_ATTRIBUTE, T_PI, 18].include?(n._type) ? n._name : ""
+          (n && [T_ELEMENT, T_ATTRIBUTE, T_PI, 18].include?(n._type)) ? n._name : ""
         },],
         "namespace-uri" => [0..1, lambda { |_e, node, _p, _s, *args|
           n = node_arg.call(args, node)
-          n && [T_ELEMENT, T_ATTRIBUTE].include?(n._type) && n._ns ? n._ns._href : ""
+          (n && [T_ELEMENT, T_ATTRIBUTE].include?(n._type) && n._ns) ? n._ns._href : ""
         },],
         "name" => [0..1, lambda { |_e, node, _p, _s, *args|
           n = node_arg.call(args, node)
@@ -996,8 +1001,8 @@ module Nokogiri
           last = length ? first + round.call(V.number(length)) : Float::INFINITY
           if first.nan? || last.nan? || last <= 1 || first > str.length || last <= first then ""
           else
-            start = first < 1 ? 0 : first.to_i - 1
-            stop = last > str.length ? str.length : last.to_i - 1
+            start = (first < 1) ? 0 : first.to_i - 1
+            stop = (last > str.length) ? str.length : last.to_i - 1
             str[start, [stop - start, 0].max] || ""
           end
         },],
@@ -1031,14 +1036,14 @@ module Nokogiri
         "sum" => [1..1, ->(_e, _n, _p, _s, a) { set.call(a).sum(0.0) { |n| V.parse_number(V.string_value(n)) } }],
         "floor" => [1..1, lambda { |_e, _n, _p, _s, a|
           x = V.number(a)
-          x.nan? || x.infinite? ? x : x.floor.to_f
+          (x.nan? || x.infinite?) ? x : x.floor.to_f
         },],
         "ceiling" => [1..1, lambda { |_e, _n, _p, _s, a|
           x = V.number(a)
           next x if x.nan? || x.infinite?
 
           up = x.ceil.to_f
-          up == 0 && x < 0 ? -0.0 : up
+          (up == 0 && x < 0) ? -0.0 : up
         },],
         "round" => [1..1, ->(_e, _n, _p, _s, a) { round.call(V.number(a)) }],
       })
@@ -1214,7 +1219,7 @@ module Nokogiri
           ws
           while (op = @s.scan(/=|!=/))
             right = relational
-            left = op == "=" ? Equal.new(left, right) : NotEqual.new(left, right)
+            left = (op == "=") ? Equal.new(left, right) : NotEqual.new(left, right)
             ws
           end
           left
@@ -1233,7 +1238,7 @@ module Nokogiri
         def additive
           left = multiplicative
           ws
-          while (op = @s.scan(/[+\-]/))
+          while (op = @s.scan(/[+-]/))
             left = Arithmetic.new(op.to_sym, left, multiplicative)
             ws
           end
@@ -1258,7 +1263,11 @@ module Nokogiri
             ws
           end
           expr = union
-          minus.zero? ? expr : (minus.odd? ? Negate.new(expr) : Negate.new(Negate.new(expr)))
+          if minus.zero?
+            expr
+          else
+            (minus.odd? ? Negate.new(expr) : Negate.new(Negate.new(expr)))
+          end
         end
 
         def union
@@ -1316,7 +1325,7 @@ module Nokogiri
             fail!(1207) unless @s.skip(/\)/)
             expr
           elsif @s.match?(/["']/) then Literal.new(literal)
-          elsif (number = @s.scan(/(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+\-]?[0-9]+)?/))
+          elsif (number = @s.scan(/(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/))
             Literal.new(Values.parse_number(number))
           else function_call
           end
@@ -1324,8 +1333,8 @@ module Nokogiri
 
         def literal
           quote = @s.scan(/["']/) or fail!(1203)
-          value = @s.scan(quote == '"' ? /[^"]*/ : /[^']*/)
-          fail!(1202) unless @s.skip(quote == '"' ? /"/ : /'/)
+          value = @s.scan((quote == '"') ? /[^"]*/ : /[^']*/)
+          fail!(1202) unless @s.skip((quote == '"') ? /"/ : /'/)
           value.freeze
         end
 

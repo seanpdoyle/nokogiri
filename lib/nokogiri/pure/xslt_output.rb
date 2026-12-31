@@ -90,7 +90,7 @@ module Nokogiri
             doc = create(transformer, settings, "xsltDocumentElem", element) or return
             transformer.into(doc) { transformer.sequence(content) }
             finish_document(transformer, doc, settings)
-            File.open(href, values["append"] == "yes" ? "ab" : "wb") { |f| f.write(serialize(doc, settings).b) }
+            File.open(href, (values["append"] == "yes") ? "ab" : "wb") { |f| f.write(serialize(doc, settings).b) }
           rescue SystemCallError
             transformer.error(element, "xsltDocumentElem: unable to save to #{href}\n")
           end
@@ -169,7 +169,7 @@ module Nokogiri
           def html(doc, settings)
             encoding = settings.encoding
             MetaCharset.set(doc, encoding || "UTF-8")
-            HTML4Serializer.new(encoding || "UTF-8", settings.indent != false, doc._type == T_HTML_DOCUMENT ? doc : nil).run(doc)
+            HTML4Serializer.new(encoding || "UTF-8", settings.indent != false, (doc._type == T_HTML_DOCUMENT) ? doc : nil).run(doc)
           end
 
           def text(doc)

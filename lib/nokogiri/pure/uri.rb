@@ -7,24 +7,24 @@ module Nokogiri
       PCHAR = /[A-Za-z0-9\-._~!$&'()*+,;=:@]|%\h\h/
       VALID = %r{
         \A
-        (?:[A-Za-z][A-Za-z0-9+.\-]*:)?
+        (?:[A-Za-z][A-Za-z0-9+.-]*:)?
         (?://(?:(?:[A-Za-z0-9\-._~!$&'()*+,;=:]|%\h\h)*@)?(?:\[[\h:.]+\]|(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%\h\h)*)(?::\d*)?(?=[/?\#]|\z))?
         (?:#{PCHAR}|/)*
         (?:\?(?:#{PCHAR}|[/?])*)?
         (?:\#(?:#{PCHAR}|[/?\[\]\#])*)?
         \z
       }x
-      PARTS = %r{\A(?:([A-Za-z][A-Za-z0-9+.\-]*):)?(?://([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?\z}m
+      PARTS = %r{\A(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?\z}m
 
       class << self
         def valid?(str)
-          return true if str.match?(/\A[A-Za-z][A-Za-z0-9+.\-]*:[A-Za-z0-9\-._~\/:]*\z/) && !str.include?("[")
+          return true if str.match?(/\A[A-Za-z][A-Za-z0-9+.-]*:[A-Za-z0-9\-._~\/:]*\z/) && !str.include?("[")
 
           str.match?(VALID)
         end
 
         def absolute?(str)
-          str.match?(/\A[A-Za-z][A-Za-z0-9+.\-]*:/)
+          str.match?(/\A[A-Za-z][A-Za-z0-9+.-]*:/)
         end
 
         # Section 5.2.2, reference resolution. A base without a scheme is treated as a file path.
@@ -102,7 +102,7 @@ module Nokogiri
           uri = URIs.join(reference, base)
           bytes, code, message = fetch(uri, parser.options)
           if bytes.nil?
-            parser.report(code == 1543 ? ERROR : WARNING, code, message, domain: Domain::IO, str1: uri)
+            parser.report((code == 1543) ? ERROR : WARNING, code, message, domain: Domain::IO, str1: uri)
             return
           end
           DecodedInput.new(bytes)

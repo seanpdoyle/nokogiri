@@ -32,13 +32,16 @@ module Nokogiri
         @document.end_document
       end
 
-      def doctype(_dtd); end
-      def declaration(_decl, _dtd); end
+      def doctype(_dtd)
+      end
+
+      def declaration(_decl, _dtd)
+      end
 
       def error(error)
         @last_error = error if error.level >= ERROR
         message = "#{Pure.raw_message(error)}\n"
-        error.level == WARNING ? @document.warning(message) : @document.error(message)
+        (error.level == WARNING) ? @document.warning(message) : @document.error(message)
       end
 
       # Attributes from the DTD are always reported.
@@ -59,7 +62,7 @@ module Nokogiri
             value = case value
             when ReferenceValue then @replace ? value.to_s : value.escaped
             when DefaultValue then String.new(value)
-            else !@replace && value.include?("&") ? value.gsub("&", "&#38;") : value
+            else (!@replace && value.include?("&")) ? value.gsub("&", "&#38;") : value
             end
             list << XML::SAX::Parser::Attribute.new(attr[2].dup, attr[1]&.dup, ns&._href&.dup, value)
             i += 3
@@ -147,7 +150,7 @@ module Nokogiri
 
           choose_encoding
         end
-        text = @encoding == Encoding::UTF_8 ? take_utf8(last) : take_converted(last)
+        text = (@encoding == Encoding::UTF_8) ? take_utf8(last) : take_converted(last)
         if @held_cr
           text = "\r#{text}"
           @held_cr = false
@@ -197,7 +200,13 @@ module Nokogiri
             byte = text.getbyte(-n) or break
             next if byte & 0xC0 == 0x80
 
-            needed = byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : byte >= 0xC0 ? 2 : 1
+            needed = if byte >= 0xF0
+              4
+            elsif byte >= 0xE0
+              3
+            else
+              (byte >= 0xC0) ? 2 : 1
+            end
             tail = n if needed > n
             break
           end
@@ -441,7 +450,7 @@ module Nokogiri
           end
           case src.getbyte(pos)
           when nil then false
-          when 0x26 then !src.byteindex(/[^&\p{Word}#:.\-]/, pos).nil?
+          when 0x26 then !src.byteindex(/[^&\p{Word}#:.-]/, pos).nil?
           when 0x3C then markup_ready?(parser, src, pos, size)
           else
             !src.byteindex(/[<&]/, pos).nil? || (size - pos > TEXT_THRESHOLD && !src.end_with?("]"))

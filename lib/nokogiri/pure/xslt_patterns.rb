@@ -287,7 +287,7 @@ module Nokogiri
               token ||= @ss.scan(Chars::NCNAME)
               if token.nil?
                 @ss.skip("*") or fail!("xsltCompileStepPattern : Name expected")
-                push(Step.new(axis == :attribute ? :attribute : :any_element))
+                push(Step.new((axis == :attribute) ? :attribute : :any_element))
                 break
               end
               blanks
@@ -309,7 +309,7 @@ module Nokogiri
                 prefixed(token, axis)
                 break
               else
-                push(Step.new(axis == :attribute ? :attribute : :element, token))
+                push(Step.new((axis == :attribute) ? :attribute : :element, token))
                 break
               end
             end
@@ -322,9 +322,9 @@ module Nokogiri
               fail!("xsltCompileStepPattern : no namespace bound to prefix #{prefix}")
             if name.nil?
               @ss.skip("*") or fail!("xsltCompileStepPattern : Name expected")
-              push(Step.new(axis == :attribute ? :attribute : :namespace, nil, ns._href))
+              push(Step.new((axis == :attribute) ? :attribute : :namespace, nil, ns._href))
             else
-              push(Step.new(axis == :attribute ? :attribute : :element, name, ns._href))
+              push(Step.new((axis == :attribute) ? :attribute : :element, name, ns._href))
             end
           end
 
@@ -382,7 +382,7 @@ module Nokogiri
               end
             when "processing-instruction" then step = Step.new(:pi, @ss.check(/\)/) ? nil : literal)
             when "text", "comment" then step = Step.new(name.to_sym)
-            when "node" then step = Step.new(axis == :attribute ? :attribute : :node)
+            when "node" then step = Step.new((axis == :attribute) ? :attribute : :node)
             else
               fail!("xsltCompileIdKeyPattern : #{first ? "expecting 'key' or 'id' or node type" : "node type"}")
             end

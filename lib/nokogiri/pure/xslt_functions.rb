@@ -178,7 +178,7 @@ module Nokogiri
             reference ||= ""
             node = node._parent if node && [T_ATTRIBUTE, T_PI, 18].include?(node._type)
             base = XInclude.base_uri(node || env.host.instruction)
-            uri = base && !base.empty? ? URIs.join(reference, base) : reference
+            uri = (base && !base.empty?) ? URIs.join(reference, base) : reference
             stylesheet = env.host.style.doc
             doc = env.host.load(uri)
             doc = stylesheet if doc.nil? && uri == stylesheet._url

@@ -88,7 +88,7 @@ module Nokogiri
 
           # Namespace nodes are made on the fly, so different objects can be the same node.
           def identity(node)
-            node._type == 18 ? [node._parent.__id__, node._prefix] : node.__id__
+            (node._type == 18) ? [node._parent.__id__, node._prefix] : node.__id__
           end
 
           def identities(nodes)
@@ -120,7 +120,7 @@ module Nokogiri
             digits = CONSTANTS[name]
             return Float::NAN if digits.nil? || precision.nan? || precision < 1
 
-            V.parse_number(precision <= digits.length ? digits[0, precision.to_i] : digits)
+            V.parse_number((precision <= digits.length) ? digits[0, precision.to_i] : digits)
           end
 
           def math(*arguments)

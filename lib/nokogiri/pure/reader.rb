@@ -76,7 +76,7 @@ module Nokogiri
         until closed?(node) || @mode == ERRORED
           break unless parse_more
         end
-        @mode == ERRORED ? nil : node
+        (@mode == ERRORED) ? nil : node
       ensure
         errors.concat(@pending_errors)
         @pending_errors.clear
@@ -152,7 +152,7 @@ module Nokogiri
         loop do
           result = yield
           return result if result
-          return @mode == ERRORED ? nil : false unless parse_more
+          return (@mode == ERRORED) ? nil : false unless parse_more
         end
       end
 

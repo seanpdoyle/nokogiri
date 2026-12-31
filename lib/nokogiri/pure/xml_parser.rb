@@ -268,7 +268,7 @@ module Nokogiri
           domain: domain,
           code: code,
           level: level,
-          line: @frames && !@frames.empty? ? @frames.first.line : @line,
+          line: (@frames && !@frames.empty?) ? @frames.first.line : @line,
           column: column,
           file: @url,
           path: path,
@@ -339,12 +339,12 @@ module Nokogiri
       def xml_declaration
         @declaration = true
         @ss.pos += 5
-        spaced = skip_ws
+        skip_ws
         if @ss.skip(/version/)
           skip_ws
           fatal(75, "expected '='") unless @ss.skip(/=/)
           skip_ws
-          if (value = quoted_literal(/[0-9]\.[0-9A-Za-z_.:\-]*|[^"']*/))
+          if (value = quoted_literal(/[0-9]\.[0-9A-Za-z_.:-]*|[^"']*/))
             @version = value
             if value != "1.0"
               if value.match?(/\A1\.[0-9]+\z/)
@@ -365,7 +365,7 @@ module Nokogiri
           skip_ws
           fatal(75, "expected '='") unless @ss.skip(/=/)
           skip_ws
-          if (value = quoted_literal(/[A-Za-z][A-Za-z0-9._\-]*/))
+          if (value = quoted_literal(/[A-Za-z][A-Za-z0-9._-]*/))
             @encoding ||= value
             encoding_problem if @encoding_problem
           else
@@ -386,7 +386,7 @@ module Nokogiri
             when "no" then @standalone = false
             else fatal(78, "standalone accepts only 'yes' or 'no'")
             end
-            fatal(34, "String not closed expecting \" or '") unless @ss.skip(quote == '"' ? /"/ : /'/)
+            fatal(34, "String not closed expecting \" or '") unless @ss.skip((quote == '"') ? /"/ : /'/)
           else
             fatal(33, "String not started expecting ' or \"")
           end
@@ -408,7 +408,7 @@ module Nokogiri
         return fatal(33, "String not started expecting ' or \"") unless quote
 
         value = @ss.scan(regexp)
-        fatal(34, "String not closed expecting \" or '") unless @ss.skip(quote == '"' ? /"/ : /'/)
+        fatal(34, "String not closed expecting \" or '") unless @ss.skip((quote == '"') ? /"/ : /'/)
         value
       end
 
@@ -641,13 +641,13 @@ module Nokogiri
         if @ss.skip(/&#x/)
           digits = @ss.scan(/\h*/)
           bad = @ss.peek_byte != 0x3B
-          code = digits.length > 8 ? 0x110000 : digits.to_i(16)
+          code = (digits.length > 8) ? 0x110000 : digits.to_i(16)
           fatal(6, "CharRef: invalid hexadecimal value") if bad
         else
           @ss.pos += 2
           digits = @ss.scan(/[0-9]*/)
           bad = @ss.peek_byte != 0x3B
-          code = digits.length > 10 ? 0x110000 : digits.to_i
+          code = (digits.length > 10) ? 0x110000 : digits.to_i
           fatal(7, "CharRef: invalid decimal value") if bad
         end
         code = 0 if bad
@@ -758,7 +758,7 @@ module Nokogiri
       private
 
       def outer_position
-        @external_size + (@consumed_before || 0) + (@frames && !@frames.empty? ? @frames.first.ss.pos : @ss.pos)
+        @external_size + (@consumed_before || 0) + ((@frames && !@frames.empty?) ? @frames.first.ss.pos : @ss.pos)
       end
 
       def push_entity(entity)
@@ -849,7 +849,7 @@ module Nokogiri
         end
       end
 
-      ATTRIBUTE = /[ \t\r\n]+([A-Za-z_][A-Za-z0-9_:\-.]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"<&\t\r\n\x00-\x1F\u{FFFE}\u{FFFF}]*)"|'([^'<&\t\r\n\x00-\x1F\u{FFFE}\u{FFFF}]*)')/
+      ATTRIBUTE = /[ \t\r\n]+([A-Za-z_][A-Za-z0-9_:\-.]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"<&\x00-\x1F\u{FFFE}\u{FFFF}]*)"|'([^'<&\x00-\x1F\u{FFFE}\u{FFFF}]*)')/
       TAG_END = %r{[ \t\r\n]*(/?)>}
       private_constant :ATTRIBUTE, :TAG_END
 
@@ -872,7 +872,7 @@ module Nokogiri
 
         entry = @entries[name] || entry_for(name)
         pos = ss.pos
-        line = pos <= @next_newline ? @line : line_at(pos)
+        line = (pos <= @next_newline) ? @line : line_at(pos)
         line = @frames.first.line if @frames && !@frames.empty?
         saved_map = nil
         attrs = nil
@@ -951,7 +951,7 @@ module Nokogiri
         @bindings << binding
         @saved_maps << saved_map
         @lines << line
-        line = ss.pos <= @next_newline ? @line : line_at(ss.pos)
+        line = (ss.pos <= @next_newline) ? @line : line_at(ss.pos)
         line = @frames.first.line if @frames && !@frames.empty?
         @preserve_space&.push(@next_preserve.nil? ? @preserve_space.last : @next_preserve)
         @next_preserve = nil
@@ -975,9 +975,9 @@ module Nokogiri
       end
 
       def end_tag(pos)
-        if @names.length <= (@frames && !@frames.empty? ? @frames.last.depth : 0)
+        if @names.length <= ((@frames && !@frames.empty?) ? @frames.last.depth : 0)
           fatal(85, "chunk is not well balanced")
-          return @frames && !@frames.empty? ? pop_frame : halt
+          return (@frames && !@frames.empty?) ? pop_frame : halt
         end
 
         expected = @names.last[0]
@@ -1009,7 +1009,7 @@ module Nokogiri
           return
         end
         if prefix
-          ns = prefix == "xml" ? @doc._xml_ns : @ns_map[prefix]
+          ns = (prefix == "xml") ? @doc._xml_ns : @ns_map[prefix]
           return ns if ns
 
           report(
@@ -1031,7 +1031,7 @@ module Nokogiri
           if entry[3]
             report(ERROR, 202, "Failed to parse QName '#{entry[0]}'", domain: Domain::NAMESPACE, str1: entry[0])
           elsif (prefix = entry[1])
-            ns = prefix == "xml" ? @doc._xml_ns : @ns_map[prefix]
+            ns = (prefix == "xml") ? @doc._xml_ns : @ns_map[prefix]
             if ns
               attrs[i + 1] = ns
             else
@@ -1045,7 +1045,7 @@ module Nokogiri
         end
         return if count == 3
 
-        count > 30 ? check_many_duplicates(attrs) : check_duplicates(attrs)
+        (count > 30) ? check_many_duplicates(attrs) : check_duplicates(attrs)
       end
 
       def check_duplicates(attrs)
@@ -1122,7 +1122,7 @@ module Nokogiri
       end
 
       def namespace_declaration(name, value, decls)
-        prefix = name.length == 5 ? nil : -name[6..]
+        prefix = (name.length == 5) ? nil : -name[6..]
         problem = lambda do |code, message, str1 = nil|
           report(ERROR, code, message, domain: Domain::NAMESPACE, str1: str1)
           decls
@@ -1149,7 +1149,7 @@ module Nokogiri
             else
               report(WARNING, 99, "xmlns: '#{value}' is not a valid URI", domain: Domain::NAMESPACE, str1: value)
             end
-          elsif prefix.nil? && !value.match?(/\A[A-Za-z][A-Za-z0-9+.\-]*:/)
+          elsif prefix.nil? && !value.match?(/\A[A-Za-z][A-Za-z0-9+.-]*:/)
             report(WARNING, 100, "xmlns: URI #{value} is not absolute", domain: Domain::NAMESPACE, str1: value)
           end
         end
@@ -1185,8 +1185,8 @@ module Nokogiri
         quote = @ss.scan(/["']/)
         return fatal(39, "AttValue: \" or ' expected") if quote.nil?
 
-        ender = quote == '"' ? 0x22 : 0x27
-        plain = quote == '"' ? /[^"<&]+/ : /[^'<&]+/
+        ender = (quote == '"') ? 0x22 : 0x27
+        plain = (quote == '"') ? /[^"<&]+/ : /[^'<&]+/
         buf = +""
         parts = nil
         until (byte = @ss.peek_byte) == ender
@@ -1295,7 +1295,7 @@ module Nokogiri
 
             account_for_copy(decl._default.bytesize)
             if name.start_with?("xmlns") && (name.length == 5 || name[5] == ":")
-              prefix = name.length == 5 ? nil : name[6..]
+              prefix = (name.length == 5) ? nil : name[6..]
               next if decls&.any? { |d| d._prefix == prefix }
               next if @ns_map[prefix]&._href == decl._default
 
@@ -1445,7 +1445,7 @@ module Nokogiri
         @src = rest + more
         @ss.string = @src
         @ss.pos = pos - keep
-        @line_start = keep == @line_start ? 0 : @line_start - keep
+        @line_start = (keep == @line_start) ? 0 : @line_start - keep
         @line_start = 0 if @line_start < 0
         @next_newline = @src.byteindex("\n", @ss.pos) || @src.bytesize + 1
         @clean &&= !more.match?(Chars::INVALID)
@@ -1473,12 +1473,15 @@ module Nokogiri
       end
 
       [:characters, :cdata, :comment, :processing_instruction, :start_element, :end_element, :reference, :error,
-       :wants_entity_events?, :replace_entities?, :default_attributes?, :ignorable_whitespace?,].each do |name|
+        :wants_entity_events?, :replace_entities?, :default_attributes?, :ignorable_whitespace?,].each do |name|
         class_eval("def #{name}(*args) = @handler.#{name}(*args)", __FILE__, __LINE__)
       end
 
-      def start_document(_parser); end
-      def end_document; end
+      def start_document(_parser)
+      end
+
+      def end_document
+      end
     end
 
     class NullHandler
@@ -1492,15 +1495,32 @@ module Nokogiri
         @errors << error
       end
 
-      def start_document(_parser); end
-      def end_document; end
-      def characters(_str); end
-      def cdata(_str); end
-      def comment(_str); end
-      def processing_instruction(_target, _data); end
-      def start_element(_entry, _ns, _decls, _attrs, _line, _empty); end
-      def end_element(_entry, _ns); end
-      def reference(_name, _entity); end
+      def start_document(_parser)
+      end
+
+      def end_document
+      end
+
+      def characters(_str)
+      end
+
+      def cdata(_str)
+      end
+
+      def comment(_str)
+      end
+
+      def processing_instruction(_target, _data)
+      end
+
+      def start_element(_entry, _ns, _decls, _attrs, _line, _empty)
+      end
+
+      def end_element(_entry, _ns)
+      end
+
+      def reference(_name, _entity)
+      end
 
       def wants_entity_events?
         false

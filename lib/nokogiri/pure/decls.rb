@@ -96,9 +96,7 @@ module Nokogiri
         @_prefix ? "#{@_prefix}:#{@_name}" : @_name
       end
 
-      def content
-        @content
-      end
+      attr_reader :content
 
       def prefix
         @_prefix&.dup
@@ -354,10 +352,10 @@ module Nokogiri
     class << self
       def create_entity(doc, name, type, external_id, system_id, content)
         type = type.nil? ? XML::EntityDecl::INTERNAL_GENERAL : Integer(type)
-        name = name && cstr(name).dup
-        external_id = external_id && cstr(external_id).dup
-        system_id = system_id && cstr(system_id).dup
-        content = content && cstr(content).dup
+        name &&= cstr(name).dup
+        external_id &&= cstr(external_id).dup
+        system_id &&= cstr(system_id).dup
+        content &&= cstr(content).dup
         dtd = doc._int_subset
         problem = if dtd.nil?
           [527, "xmlAddDocEntity: document without internal subset"]

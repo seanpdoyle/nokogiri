@@ -19,8 +19,8 @@ module Nokogiri
             else
               left = content._c1
               right = content._c2
-              other = content.type == 3 ? 4 : 3
-              describe(left, left.type >= 3) << (content.type == 3 ? " , " : " | ") <<
+              other = (content.type == 3) ? 4 : 3
+              describe(left, left.type >= 3) << ((content.type == 3) ? " , " : " | ") <<
                 describe(right, right.type != 2 && (right.type == other || right.occur != 1))
             end
             text = +"(" << text << ")" if group
@@ -251,19 +251,19 @@ module Nokogiri
             message, domain: Domain::VALID, code: code, level: level, file: url,
             line: line_of(node), path: node && path_of(node),
             str1: str1, str2: str2, str3: str3, int1: int1
-          )
+          ),
         )
         nil
       end
 
       def path_of(node)
-        declaration?(node) || node._type == T_DOCUMENT ? "/" : node.path
+        (declaration?(node) || node._type == T_DOCUMENT) ? "/" : node.path
       end
 
       def line_of(node)
         return 0 if node.nil?
 
-        declaration?(node) || node._type == T_DOCUMENT ? -1 : node._line || 0
+        (declaration?(node) || node._type == T_DOCUMENT) ? -1 : node._line || 0
       end
 
       def declaration?(node)
@@ -369,7 +369,7 @@ module Nokogiri
       end
 
       def limit(text)
-        text.bytesize > 4950 ? text.byteslice(0, 4950).scrub("") << " ..." : text
+        (text.bytesize > 4950) ? text.byteslice(0, 4950).scrub("") << " ..." : text
       end
 
       def found_content(node)
@@ -407,8 +407,8 @@ module Nokogiri
             if attr._required?
               if namespace_prefix
                 next if node._nsdefs&.any? { |ns| (ns._prefix || "") == namespace_prefix }
-              else
-                next if (problem = carried(node, attr)) == :found
+              elsif (problem = carried(node, attr)) == :found
+                next
               end
               if problem
                 error(
@@ -498,7 +498,7 @@ module Nokogiri
         type = decl.attribute_type
         return unless type == NOTATION || type == ENUMERATION
 
-        strings = [value, *(name == label ? [name] : [name].compact), node._name]
+        strings = [value, *((name == label) ? [name] : [name].compact), node._name]
         if type == NOTATION && !notation?(value)
           error(
             537, "Value \"#{value}\" for attribute #{label} of #{node._name} is not a declared Notation",
@@ -507,9 +507,9 @@ module Nokogiri
         end
         return if decl._enumeration.nil? || decl._enumeration.empty? || decl._enumeration.include?(value)
 
-        set = type == NOTATION ? "notations" : "set"
+        set = (type == NOTATION) ? "notations" : "set"
         error(
-          type == NOTATION ? 527 : 502,
+          (type == NOTATION) ? 527 : 502,
           "Value \"#{value}\" for attribute #{label} of #{node._name} is not among the enumerated #{set}",
           *strings, node: node
         )
@@ -585,7 +585,7 @@ module Nokogiri
           following.each_with_index do |other, j|
             next unless name == other
 
-            preposition = i + 1 + j == names.length - 1 ? "of" : "to"
+            preposition = (i + 1 + j == names.length - 1) ? "of" : "to"
             error(503, "Definition of #{decl._name} has duplicate references #{preposition} #{name}", decl._name, name, node: decl)
           end
           seen[name] = true
@@ -699,9 +699,9 @@ module Nokogiri
         names = []
         content = @content
         while content
-          part = content.type == 4 ? content._c1 : content
+          part = (content.type == 4) ? content._c1 : content
           names << (part._prefix ? "#{part._prefix}:#{part._name}" : part._name) if part.type == 2
-          content = content.type == 4 ? content._c2 : nil
+          content = (content.type == 4) ? content._c2 : nil
         end
         names
       end

@@ -133,7 +133,7 @@ module Nokogiri
           if ["element", "attribute"].include?(item.name) && (name = item["name"])
             item.ns ||= "" if item.name == "element"
             child = Item.new("name", node, {}, item, [], name)
-            child.ns = item["ns"] || (item.name == "attribute" ? "" : item.ns)
+            child.ns = item["ns"] || ((item.name == "attribute") ? "" : item.ns)
             resolve_name(child)
             item.children.unshift(child)
           elsif item.name == "name"
@@ -229,7 +229,7 @@ module Nokogiri
 
         def load(url, item, kind)
           if @loading.include?(url)
-            return error(kind == "an Include" ? 1044 : 1033, nil, "Detected #{kind} recursion for #{url}")
+            return error((kind == "an Include") ? 1044 : 1033, nil, "Detected #{kind} recursion for #{url}")
           end
 
           bytes, code, message = ExternalLoader.fetch(url, @options)
@@ -377,7 +377,7 @@ module Nokogiri
           return if list.length == 1
 
           kind = combination(list.map(&:data), name, list.first.node, false)
-          parts = list.map { |definition| definition.content.length == 1 ? definition.content.first : make(:group, definition.node, definition.content) }
+          parts = list.map { |definition| (definition.content.length == 1) ? definition.content.first : make(:group, definition.node, definition.content) }
           list.first.content = [join(kind, parts, list.first.node)]
         end
 
@@ -418,7 +418,7 @@ module Nokogiri
         def patterns_in(items) = items.filter_map { |item| build(item) }
 
         def group_of(list, item)
-          list.length > 1 ? make(:group, item.node, list) : list.first
+          (list.length > 1) ? make(:group, item.node, list) : list.first
         end
 
         def build(item)
@@ -486,14 +486,14 @@ module Nokogiri
 
         def reference(item, kind, grammar)
           definition = define(kind, item)
-          label = kind == :reference ? "ref" : "parentRef"
+          label = (kind == :reference) ? "ref" : "parentRef"
           name = definition.name = item["name"]&.strip
           if name.nil?
-            return item_error(kind == :reference ? 1102 : 1062, item, "#{label} has no name")
+            return item_error((kind == :reference) ? 1102 : 1062, item, "#{label} has no name")
           elsif !ncname?(name)
-            item_error(kind == :reference ? 1100 : 1061, item, "#{label} name '#{name}' is not an NCName")
+            item_error((kind == :reference) ? 1100 : 1061, item, "#{label} name '#{name}' is not an NCName")
           end
-          item_error(kind == :reference ? 1103 : 1064, item, "#{label} is not empty") unless bare?(item)
+          item_error((kind == :reference) ? 1103 : 1064, item, "#{label} is not empty") unless bare?(item)
           grammar.references << definition
           definition
         end
@@ -533,7 +533,7 @@ module Nokogiri
           definition
         end
 
-        def simple_name(names) = names && names[0] == :name ? names[2] : nil
+        def simple_name(names) = (names && names[0] == :name) ? names[2] : nil
 
         #### name classes
 
@@ -550,7 +550,7 @@ module Nokogiri
             [:name, ns, name]
           when "anyName"
             if except
-              code, kind = except == :any ? [1066, "anyName"] : [1084, "nsName"]
+              code, kind = (except == :any) ? [1066, "anyName"] : [1084, "nsName"]
               item_error(code, item, "Found #{kind}/except//anyName forbidden construct")
             end
             [:any, excepted(item, :any)]
@@ -558,7 +558,7 @@ module Nokogiri
             item_error(1085, item, "Found nsName/except//nsName forbidden construct") if except == :ns
             ns = item.ns || ""
             item_error(1122, item, "Attribute with namespace '#{ns}' is not allowed") if @in_attribute && ns == XMLNS
-            [:ns, ns, excepted(item, except == :any ? :any : :ns)]
+            [:ns, ns, excepted(item, (except == :any) ? :any : :ns)]
           when "choice"
             item_error(1007, item, "Element choice is empty") if item.children.empty?
             [:choice, item.children.filter_map { |child| names(child, item, except) }]
@@ -709,7 +709,7 @@ module Nokogiri
             definition
           when :reference, :parent_reference
             reduced = definition.data && reduce(definition.data)
-            reduced&.kind == :not_allowed ? reduced : definition
+            (reduced&.kind == :not_allowed) ? reduced : definition
           when :choice, :except then reduce_choice(definition)
           when :data
             definition.content = definition.content.map { |part| reduce(part) }.reject { |part| part.kind == :not_allowed }
@@ -728,7 +728,7 @@ module Nokogiri
           definition.content = definition.content.reject { |part| part.kind == :not_allowed }
           case definition.content.length
           when 0 then make(:not_allowed, definition.node, [])
-          when 1 then definition.kind == :choice ? definition.content.first : definition
+          when 1 then (definition.kind == :choice) ? definition.content.first : definition
           else definition
           end
         end
@@ -815,7 +815,7 @@ module Nokogiri
             when :interleave then sum
             when :choice then widest(sum, type)
             when :list then :simple
-            when :except then type == :error ? :error : :simple
+            when :except then (type == :error) ? :error : :simple
             else together(sum, type)
             end
           end
@@ -826,7 +826,7 @@ module Nokogiri
           return other if one == :empty
           return one if other == :empty
 
-          one == :complex && other == :complex ? :complex : :error
+          (one == :complex && other == :complex) ? :complex : :error
         end
 
         def widest(one, other)
@@ -845,7 +845,7 @@ module Nokogiri
             seen = definition.data
             seen.depth ||= {}
             key = within.sort
-            return seen.depth[key] == :active ? :complex : seen.depth[key] if seen.depth[key]
+            return (seen.depth[key] == :active) ? :complex : seen.depth[key] if seen.depth[key]
 
             seen.depth[key] = :active
             seen.depth[key] = check(seen.content, within, :group)
@@ -861,7 +861,7 @@ module Nokogiri
             :complex
           when :attribute
             if !within.include?(:repeat) && [:any, :ns].include?(definition.names&.first)
-              code, kind = definition.names.first == :any ? [1000, "anyName"] : [1056, "nsName"]
+              code, kind = (definition.names.first == :any) ? [1000, "anyName"] : [1056, "nsName"]
               error(code, definition.node, "Found #{kind} attribute without oneOrMore ancestor")
             end
             check(definition.content, within | [:attribute], :attribute)
@@ -978,7 +978,7 @@ module Nokogiri
             wanted = value_of(type, expected, node, ns)
             lambda do |text, checker|
               actual = checker.value(type, text)
-              !XSD::FAIL.equal?(actual) && XSD.equal?(actual, wanted) ? true : false
+              !XSD::FAIL.equal?(actual) && XSD.equal?(actual, wanted)
             end
           end
         end

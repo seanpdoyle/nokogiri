@@ -40,12 +40,12 @@ module Nokogiri
 
           # Digits of the integral part of +number+, grouped and padded to +width+
           def decimal(number, width, zero = 48, separator = nil, group = 0)
-            digits = number < 1 ? "" : number.floor.to_s
+            digits = (number < 1) ? "" : number.floor.to_s
             digits = digits.rjust(width, "0")
             if separator && group > 0
               digits = digits.reverse.scan(/.{1,#{group}}/).join("\0").reverse.gsub("\0", separator)
             end
-            zero == 48 ? digits : digits.gsub(/[0-9]/) { |d| [d.ord - 48 + zero].pack("U") }
+            (zero == 48) ? digits : digits.gsub(/[0-9]/) { |d| [d.ord - 48 + zero].pack("U") }
           end
 
           private
@@ -60,10 +60,10 @@ module Nokogiri
                 value = digits[-1].ord
                 zero = zero_of(value)
                 leading = digits[0..-2].each_char.all? { |c| c.ord == zero }
-                if leading && value == zero + 1
-                  tokens << Token.new("0", digits.length, zero, separator)
+                tokens << if leading && value == zero + 1
+                  Token.new("0", digits.length, zero, separator)
                 else
-                  tokens << Token.new("0", 1, 48, separator)
+                  Token.new("0", 1, 48, separator)
                 end
               else
                 tokens << Token.new(ss.scan(/[AaIi](?![\p{L}\p{Nd}])/) || "0", 1, 48, separator)
@@ -71,7 +71,7 @@ module Nokogiri
               ss.skip(/[\p{L}\p{Nd}]+/)
               separator = ss.scan(/[^\p{L}\p{Nd}]+/)
             end
-            [prefix, tokens, separator || (tokens.empty? ? "" : "")]
+            [prefix, tokens, separator || ""]
           end
 
           # The code point of zero in the same script
@@ -95,12 +95,12 @@ module Nokogiri
                 letters << (digit + 65).chr
               end
               letters.reverse!
-              token.kind == "a" ? letters.downcase : letters
+              (token.kind == "a") ? letters.downcase : letters
             when "I", "i"
               return decimal(number, 1, 48, separator, group) if number < 1 || number > 5000
 
               numeral = roman(number.to_i)
-              token.kind == "i" ? numeral.downcase : numeral
+              (token.kind == "i") ? numeral.downcase : numeral
             else decimal(number, token.width, token.zero, separator, group)
             end
           end
@@ -227,9 +227,9 @@ module Nokogiri
             @force_point = true
           end
           number *= @multiplier
-          return (number < 0 ? @symbols["minus-sign"] : "") + @symbols["infinity"] if number.infinite?
+          return ((number < 0) ? @symbols["minus-sign"] : "") + @symbols["infinity"] if number.infinite?
 
-          "#{sign ? @symbols["minus-sign"][0] : ""}#{@prefix}#{digits(number.abs)}#{@suffix}"
+          "#{@symbols["minus-sign"][0] if sign}#{@prefix}#{digits(number.abs)}#{@suffix}"
         end
 
         private
@@ -342,8 +342,9 @@ module Nokogiri
             elsif c == @percent || c == @permille
               raise Malformed if @multiplied
 
-              pending = c == @percent ? 100 : 1000
-            else break
+              pending = (c == @percent) ? 100 : 1000
+            else
+              break
             end
             @pos += 1
           end
@@ -364,7 +365,7 @@ module Nokogiri
               elsif c == @percent || c == @permille
                 raise Malformed if @multiplied
 
-                pending = c == @percent ? 100 : 1000
+                pending = (c == @percent) ? 100 : 1000
                 @pos += 1
                 next
               elsif c != @group[0] then break
@@ -393,7 +394,8 @@ module Nokogiri
               @multiplied = true
               pending = true
             elsif @special.include?(c) then pending = false
-            else break
+            else
+              break
             end
             @pos += 1
           end

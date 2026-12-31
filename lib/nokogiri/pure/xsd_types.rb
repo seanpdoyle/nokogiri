@@ -81,12 +81,12 @@ module Nokogiri
           while (char = peek)
             case char
             when "|", ")" then return
-            when "(" then
+            when "("
               take
               out << "(?:" << alternatives << ")"
               expect(")")
             when "[" then out << character_class
-            when "." then
+            when "."
               take
               out << '[^\n\r]'
             when "\\" then out << escape
@@ -106,7 +106,7 @@ module Nokogiri
             max = min
             if peek == ","
               take
-              max = peek == "}" ? nil : number
+              max = (peek == "}") ? nil : number
             end
             expect("}")
             raise Invalid if max && max < min
@@ -114,7 +114,7 @@ module Nokogiri
             # a grouped repeat keeps Regexp from reading a following "?" or "+" as a modifier
             min = [min, MAX_REPEAT].min
             max = nil if max && max > MAX_REPEAT
-            out << (max == min ? "{#{min}}" : "{#{min},#{max}}")
+            out << ((max == min) ? "{#{min}}" : "{#{min},#{max}}")
           else return
           end
           raise Invalid if ["?", "*", "+", "{"].include?(peek)
@@ -219,7 +219,7 @@ module Nokogiri
           raise Invalid if char == "[" || char == "]"
 
           take
-          char.match?(/[\-&^\\]/) ? "\\#{char}" : char
+          char.match?(/[-&^\\]/) ? "\\#{char}" : char
         end
       end
 
@@ -227,10 +227,10 @@ module Nokogiri
       # nil when the text has none.
       DateTime = Data.define(:kind, :year, :month, :day, :seconds, :zone) do
         def days
-          y = month <= 2 ? year - 1 : year
+          y = (month <= 2) ? year - 1 : year
           era = y.div(400)
           yoe = y - era * 400
-          doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+          doy = (153 * (month + ((month > 2) ? -3 : 9)) + 2) / 5 + day - 1
           era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
         end
 
@@ -267,7 +267,7 @@ module Nokogiri
           return seconds <=> other.seconds if months == other.months
 
           orders = Duration::REFERENCES.map { |start| after(start) <=> other.after(start) }.uniq
-          orders.length == 1 ? orders.first : nil
+          (orders.length == 1) ? orders.first : nil
         end
 
         def after(start)
@@ -296,14 +296,14 @@ module Nokogiri
           yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
           doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
           mp = (5 * doy + 2) / 153
-          month = mp + (mp < 10 ? 3 : -9)
-          [yoe + era * 400 + (month <= 2 ? 1 : 0), month, doy - (153 * mp + 2) / 5 + 1]
+          month = mp + ((mp < 10) ? 3 : -9)
+          [yoe + era * 400 + ((month <= 2) ? 1 : 0), month, doy - (153 * mp + 2) / 5 + 1]
         end
 
         # -1, 0, 1, or nil if the values cannot be ordered
         def compare(a, b)
           case a
-          when Numeric then b.is_a?(a.is_a?(Float) ? Float : Numeric) && a.is_a?(Float) == b.is_a?(Float) ? order_numbers(a, b) : nil
+          when Numeric then (b.is_a?(Numeric) && a.is_a?(Float) == b.is_a?(Float)) ? order_numbers(a, b) : nil
           when SingleFloat then b.is_a?(SingleFloat) ? order_numbers(a.value, b.value) : nil
           when DateTime then b.is_a?(DateTime) ? a.compare(b) : nil
           when Duration then b.is_a?(Duration) ? a.compare(b) : nil
@@ -340,13 +340,14 @@ module Nokogiri
         private
 
         def order_numbers(a, b)
-          return a.nan? && b.nan? ? 0 : (a.nan? ? 1 : -1) if a.is_a?(Float) && (a.nan? || b.nan?)
+          return a <=> b unless a.is_a?(Float) && (a.nan? || b.nan?)
+          return 0 if a.nan? && b.nan?
 
-          a <=> b
+          a.nan? ? 1 : -1
         end
 
         def decimal(value)
-          sign = value < 0 ? "-" : ""
+          sign = (value < 0) ? "-" : ""
           value = value.abs
           whole = value.floor
           rest = value - whole
@@ -361,7 +362,7 @@ module Nokogiri
 
         def float(value)
           return "nan" if value.nan?
-          return value > 0 ? "inf" : "-inf" if value.infinite?
+          return (value > 0) ? "inf" : "-inf" if value.infinite?
 
           format("%01.14e", value)
         end
@@ -388,7 +389,7 @@ module Nokogiri
           months = value.months.abs
           seconds = value.seconds.abs
           format(
-            "%sP%dY%dM%dDT%dH%dM%.14gS", value.months < 0 || value.seconds < 0 ? "-" : "",
+            "%sP%dY%dM%dDT%dH%dM%.14gS", (value.months < 0 || value.seconds < 0) ? "-" : "",
             months / 12, months % 12, seconds.div(86_400), seconds.div(3600) % 24, seconds.div(60) % 60, seconds % 60
           )
         end
@@ -398,7 +399,7 @@ module Nokogiri
       module Lexical
         ZONE = '(Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)?'
         YEAR = '(-?(?:[1-9]\d{3,}|0\d{3}))'
-        MONTH = '(0[1-9]|1[0-2])'
+        MONTH = "(0[1-9]|1[0-2])"
         DAY = '(0[1-9]|[12]\d|3[01])'
         CLOCK = '(?:([01]\d|2[0-3]):([0-5]\d):([0-5]\d(?:\.\d+)?)|24:00:00(?:\.0+)?)'
         DATE_TIMES = Ractor.make_shareable({
@@ -462,7 +463,7 @@ module Nokogiri
                 return FAIL unless text.match?(/\A[+-]?\d+\z/)
 
                 value = text.to_i
-                (bounds[0] && value < bounds[0]) || (bounds[1] && value > bounds[1]) ? FAIL : value
+                ((bounds[0] && value < bounds[0]) || (bounds[1] && value > bounds[1])) ? FAIL : value
               else
                 date_time(kind, text)
               end
@@ -506,7 +507,7 @@ module Nokogiri
             sign = match[1] ? -1 : 1
             Duration.new(
               sign * (match[2].to_i * 12 + match[3].to_i),
-              sign * (match[4].to_i * 86_400 + match[5].to_i * 3600 + match[6].to_i * 60 + match[7].to_s.to_r)
+              sign * (match[4].to_i * 86_400 + match[5].to_i * 3600 + match[6].to_i * 60 + match[7].to_s.to_r),
             )
           end
 
@@ -519,7 +520,7 @@ module Nokogiri
 
             month = (values[:month] || 1).to_i
             day = (values[:day] || 1).to_i
-            limit = month == 2 && leap?(year) ? 29 : MONTH_DAYS[month - 1]
+            limit = (month == 2 && leap?(year)) ? 29 : MONTH_DAYS[month - 1]
             return FAIL if day > limit
 
             seconds = 0
@@ -638,7 +639,7 @@ module Nokogiri
         define.call(
           "anySimpleType",
           ["string", "decimal", "date", "dateTime", "time", "gYear", "gYearMonth", "gMonth", "gMonthDay", "gDay", "duration",
-           "float", "double", "boolean", "anyURI", "hexBinary", "base64Binary", "NOTATION", "QName"], COLLAPSE
+            "float", "double", "boolean", "anyURI", "hexBinary", "base64Binary", "NOTATION", "QName",], COLLAPSE
         )
         types["string"].white_space = PRESERVE
         define.call("decimal", ["integer"], COLLAPSE)
@@ -646,7 +647,7 @@ module Nokogiri
         define.call("nonPositiveInteger", ["negativeInteger"], COLLAPSE)
         define.call("nonNegativeInteger", ["positiveInteger", "unsignedLong"], COLLAPSE)
         [["long", "int"], ["int", "short"], ["short", "byte"], ["unsignedLong", "unsignedInt"], ["unsignedInt", "unsignedShort"],
-         ["unsignedShort", "unsignedByte"],].each { |base, name| define.call(base, [name], COLLAPSE) }
+          ["unsignedShort", "unsignedByte"],].each { |base, name| define.call(base, [name], COLLAPSE) }
         define.call("string", ["normalizedString"], REPLACE)
         define.call("normalizedString", ["token"], COLLAPSE)
         define.call("token", ["language", "Name", "NMTOKEN"], COLLAPSE)
@@ -854,8 +855,8 @@ module Nokogiri
         end
 
         def facet_text(code, value, length, type, facet, attribute)
-          text = "[facet '#{code == 1840 ? "enumeration" : facet.type}'] "
-          limit = facet && (facet.value.is_a?(Integer) && facet.type.match?(/ength/) ? facet.value : facet.text)
+          text = "[facet '#{(code == 1840) ? "enumeration" : facet.type}'] "
+          limit = facet && ((facet.value.is_a?(Integer) && facet.type.match?(/ength/)) ? facet.value : facet.text)
           text + case code
           when 1830, 1831, 1832
             problem = {

@@ -277,7 +277,7 @@ module Nokogiri
             return if kind == :parameter && @kinds[i] == :passed
             break if @kinds[i] == :passed
 
-            label = kind == :variable ? "XSLT-variable: Redefinition of variable" : "XSLT-param: Redefinition of parameter"
+            label = (kind == :variable) ? "XSLT-variable: Redefinition of variable" : "XSLT-param: Redefinition of parameter"
             return error(binding.element, "#{label} '#{binding.name[1]}'.\n")
           end
           push(binding.key, binding_value(binding), kind)
@@ -299,7 +299,8 @@ module Nokogiri
             end
             value
           elsif binding.content.empty? then ""
-          else fragment(binding.content)
+          else
+            fragment(binding.content)
           end
         end
 
@@ -618,7 +619,7 @@ module Nokogiri
                 result = -result if descending
                 break if result != 0
               end
-              result == 0 ? a <=> b : result
+              (result == 0) ? a <=> b : result
             end
             order.map { |i| nodes[i] }
           end
@@ -839,7 +840,7 @@ module Nokogiri
         end
 
         def copy_scope(copy, node)
-          insert = @insert._type == T_ELEMENT ? @insert : nil
+          insert = (@insert._type == T_ELEMENT) ? @insert : nil
           seen = {}
           current = node
           while current && current._type == T_ELEMENT
@@ -1036,7 +1037,7 @@ module Nokogiri
           @insert = Pure.new_element("fake", @output)
           slot = @result_slot = [nil, false]
           function.params.each_with_index do |parameter, i|
-            push(parameter.key, i < args.length ? args[i] : binding_value(parameter), :parameter)
+            push(parameter.key, (i < args.length) ? args[i] : binding_value(parameter), :parameter)
           end
           sequence(function.content)
           raise Reported if slot[1]
@@ -1074,7 +1075,7 @@ module Nokogiri
             letters = decomposed.gsub(/\p{M}/, "")
             text = letters.downcase
             primary = text.gsub(/[^\p{L}\p{N}]/, "")
-            shape = letters.each_char.map { |c| (c == c.downcase) == (order == :lower_first) ? "0" : "1" }.join
+            shape = letters.each_char.map { |c| ((c == c.downcase) == (order == :lower_first)) ? "0" : "1" }.join
             [class_key(primary), decomposed.downcase.scan(/\p{M}/).join, shape, text].join("\0")
           end
 

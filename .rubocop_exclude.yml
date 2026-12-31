@@ -25,3 +25,37 @@ Performance/CollectionLiteralInLoop:
 Performance/StringIdentifierArgument:
   Exclude:
     - test/**/*
+
+# The Ruby engine spells out comparisons and nil checks where it matters for speed.
+Style/ComparableBetween:
+  Exclude:
+    - lib/nokogiri/pure/**/*
+
+Style/ComparableClamp:
+  Exclude:
+    - lib/nokogiri/pure/**/*
+
+Style/InfiniteLoop:
+  Exclude:
+    - lib/nokogiri/pure/**/*
+
+Style/SafeNavigation:
+  Exclude:
+    - lib/nokogiri/pure/**/*
+
+Style/UnlessLogicalOperators:
+  Exclude:
+    - lib/nokogiri/pure/**/*
+
+Lint/NonLocalExitFromIterator:
+  Exclude:
+    - lib/nokogiri/pure/**/*
+
+Lint/UselessSetterCall:
+  Exclude:
+    - lib/nokogiri/pure/**/*
+
+# StringScanner has no end_with?
+Performance/EndWith:
+  Exclude:
+    - lib/nokogiri/pure/dtd_parser.rb

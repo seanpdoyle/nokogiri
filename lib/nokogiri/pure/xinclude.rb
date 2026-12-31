@@ -211,7 +211,7 @@ module Nokogiri
           return error(node, 1600, "detected a local recursion with no xpointer in #{uri}", uri)
         end
 
-        Reference.new(node, xml, uri, fragment, @flags & NOBASEFIX == 0 ? base || "" : nil, [], false, false, false)
+        Reference.new(node, xml, uri, fragment, (@flags & NOBASEFIX == 0) ? base || "" : nil, [], false, false, false)
       end
 
       def load(reference)
@@ -234,7 +234,7 @@ module Nokogiri
         bytes, code, message = ExternalLoader.fetch(uri, @flags)
         return bytes if bytes
 
-        level = code == 1543 ? ERROR : WARNING
+        level = (code == 1543) ? ERROR : WARNING
         @errors << Pure.error(message, domain: Domain::IO, code: code, level: level, str1: uri)
         raise Failed
       end
@@ -353,7 +353,7 @@ module Nokogiri
 
         rest = fragment
         until rest.empty?
-          scheme = rest[/\A\s*[\w:.\-]+(?=\()/] or raise XPath::Failure, 1216
+          scheme = rest[/\A\s*[\w:.-]+(?=\()/] or raise XPath::Failure, 1216
           rest = rest[scheme.length..]
           depth = 0
           finish = rest.each_char.with_index do |c, i|
@@ -387,7 +387,7 @@ module Nokogiri
       # "/1/2" is the second child element of the document element
       def child_sequence(data, doc)
         id, *steps = data.split("/")
-        node = id.nil? || id.empty? ? doc : elements_by_id(doc, id).first
+        node = (id.nil? || id.empty?) ? doc : elements_by_id(doc, id).first
         steps.each do |step|
           break if node.nil?
 
@@ -443,7 +443,7 @@ module Nokogiri
         end
         return [] if node._type == T_DTD
 
-        result = node._copy(@doc, node._type == T_ELEMENT ? 2 : 1, parent)
+        result = node._copy(@doc, (node._type == T_ELEMENT) ? 2 : 1, parent)
         fix_base(node, result, base)
         if node._type == T_ELEMENT
           copy_children(node, nil, result).each { |child| result._append(child) }
@@ -462,7 +462,7 @@ module Nokogiri
         return if target.nil? || node._type != T_ELEMENT
 
         base = XInclude.base_uri(node)
-        relative = base && base != target ? relative_uri(base, target) : nil
+        relative = (base && base != target) ? relative_uri(base, target) : nil
         existing = copy._attrs&.find { |a| a._name == "base" && a._ns&._href == XML_NS }
         if relative&.include?("/")
           if existing then existing._value = relative

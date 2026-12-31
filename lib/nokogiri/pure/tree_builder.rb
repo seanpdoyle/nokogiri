@@ -16,7 +16,7 @@ module Nokogiri
           doc = klass._blank
           doc._url = url
           errors = []
-          builder = (options & DTDVALID == 0 ? self : ValidatingTreeBuilder).new(doc, options, errors)
+          builder = ((options & DTDVALID == 0) ? self : ValidatingTreeBuilder).new(doc, options, errors)
           parser = XMLParser.new(
             input.text, builder, options,
             doc: doc, url: url, label: input.label, problem: input.problem, invalid_offset: input.invalid_offset
@@ -46,21 +46,28 @@ module Nokogiri
         @current = root
         @nocdata = options & NOCDATA != 0
         @quiet = options & NOERROR != 0
-        @max_line = options & BIG_LINES != 0 ? Float::INFINITY : 65_535
+        @max_line = (options & BIG_LINES != 0) ? Float::INFINITY : 65_535
       end
 
       def error(error)
         @errors << error unless @quiet && error.level >= ERROR
       end
 
-      def start_document(_parser); end
-      def end_document; end
-      def doctype(_dtd); end
-      def declaration(_decl, _dtd); end
+      def start_document(_parser)
+      end
+
+      def end_document
+      end
+
+      def doctype(_dtd)
+      end
+
+      def declaration(_decl, _dtd)
+      end
 
       def start_element(entry, namespace, decls, attrs, line, empty)
         node = XML::Element.allocate
-        node._setup_parsed(@doc, namespace || entry[1].nil? ? entry[2] : entry[0], namespace, decls, line < @max_line ? line : @max_line)
+        node._setup_parsed(@doc, (namespace || entry[1].nil?) ? entry[2] : entry[0], namespace, decls, (line < @max_line) ? line : @max_line)
         if attrs
           list = node._attrs = []
           prev = nil
@@ -72,7 +79,7 @@ module Nokogiri
             ns = attrs[i + 1]
             value = attrs[i + 2]
             plain = value.instance_of?(String)
-            attr._setup_attr(@doc, ns || attr_entry[1].nil? ? attr_entry[2] : attr_entry[0], plain ? value : value.to_s, ns)
+            attr._setup_attr(@doc, (ns || attr_entry[1].nil?) ? attr_entry[2] : attr_entry[0], plain ? value : value.to_s, ns)
             attr._parent = node
             if prev
               prev._next = attr
@@ -99,7 +106,7 @@ module Nokogiri
           node = XML::Text.allocate
           node._setup_text(T_TEXT, @doc, str)
           line = @parser.current_line
-          node._line = line < @max_line ? line : @max_line
+          node._line = (line < @max_line) ? line : @max_line
           @current._append(node)
         end
       end
@@ -207,7 +214,7 @@ module Nokogiri
           holder._setup(T_FRAGMENT, doc)
           errors = doc.errors
           builder = TreeBuilder.new(doc, options, errors, root: holder)
-          input = DecodedInput.new(source, source.encoding == Encoding::UTF_8 || source.ascii_only? ? "UTF-8" : nil)
+          input = DecodedInput.new(source, (source.encoding == Encoding::UTF_8 || source.ascii_only?) ? "UTF-8" : nil)
           parser = XMLParser.new(input.text, builder, options, doc: doc, url: doc._url, invalid_offset: input.invalid_offset)
           builder.parser = parser
           parser.begin_content(scope(context))

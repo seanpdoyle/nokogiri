@@ -51,9 +51,9 @@ module Nokogiri
 
             if prefix
               ns = yield(prefix) or return
-              return [ns, name == "*" ? :any : name]
+              return [ns, (name == "*") ? :any : name]
             end
-            name == "*" ? [:any, :any] : [nil, name]
+            (name == "*") ? [:any, :any] : [nil, name]
           end
         end
 
@@ -140,10 +140,10 @@ module Nokogiri
         #### errors
 
         def error_at(code, node, message, line = nil)
-          element = node && (node._type == T_ATTRIBUTE ? node._parent : node)
+          element = node && ((node._type == T_ATTRIBUTE) ? node._parent : node)
           Pure.error(
             message, domain: Domain::SCHEMASV, code: code, level: ERROR, file: @doc._url, line: line || (element ? element.line : 0),
-            path: element && @located ? Pure.node_path(element) : nil
+            path: (element && @located) ? Pure.node_path(element) : nil
           )
         end
 

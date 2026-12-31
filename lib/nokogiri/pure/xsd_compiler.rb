@@ -42,7 +42,7 @@ module Nokogiri
         end
 
         def emptiable?
-          @kind == :choice ? @particles.any?(&:emptiable?) : @particles.all?(&:emptiable?)
+          (@kind == :choice) ? @particles.any?(&:emptiable?) : @particles.all?(&:emptiable?)
         end
       end
 
@@ -99,7 +99,7 @@ module Nokogiri
           return true if @any
           return @namespaces.include?(ns) if @namespaces && !@namespaces.empty?
 
-          @except && !ns.nil? && @except.first != ns ? true : false
+          @except && !ns.nil? && @except.first != ns
         end
 
         def constrain(other)
@@ -259,7 +259,7 @@ module Nokogiri
         def builtin(ns, name)
           return unless ns == NAMESPACE
 
-          name == "anyType" ? ANY_TYPE : BUILTINS[name]
+          (name == "anyType") ? ANY_TYPE : BUILTINS[name]
         end
       end
 
@@ -269,11 +269,11 @@ module Nokogiri
 
         CONTENT = {
           "annotation" => "(annotation?)",
-          all: "(annotation?, (annotation?, element*)",
-          group: "(annotation?, (element | group | choice | sequence | any)*)",
+          :all => "(annotation?, (annotation?, element*)",
+          :group => "(annotation?, (element | group | choice | sequence | any)*)",
         }.freeze
         FACETS = ["minInclusive", "minExclusive", "maxInclusive", "maxExclusive", "totalDigits", "fractionDigits", "pattern",
-                  "enumeration", "whiteSpace", "length", "maxLength", "minLength",].freeze
+          "enumeration", "whiteSpace", "length", "maxLength", "minLength",].freeze
         SIMPLE_RESTRICTION = "simpleType?, (minExclusive | minInclusive | maxExclusive | maxInclusive | totalDigits | " \
           "fractionDigits | length | minLength | maxLength | enumeration | whiteSpace | pattern)*"
         MODEL_GROUPS = { "all" => :all, "choice" => :choice, "sequence" => :sequence }.freeze
@@ -339,7 +339,7 @@ module Nokogiri
           return "" if node.nil?
           return "Element '#{node_name(node._parent)}', attribute '#{node_name(node)}': " if node._type == T_ATTRIBUTE
 
-          node._type == T_ELEMENT ? "Element '#{node_name(node)}': " : ""
+          (node._type == T_ELEMENT) ? "Element '#{node_name(node)}': " : ""
         end
 
         def owner(node)
@@ -360,7 +360,7 @@ module Nokogiri
         def report(item)
           case item
           when SimpleType, ComplexType
-            return "#{item.variety == :absent ? "simple" : item.variety} type 'xs:#{item.name}'" if item.builtin
+            return "#{(item.variety == :absent) ? "simple" : item.variety} type 'xs:#{item.name}'" if item.builtin
 
             kind = item.complex? ? "complex type" : "#{item.variety || "simple"} type"
             item.global ? "#{kind} '#{item.name}'" : "local #{kind}"
@@ -371,7 +371,7 @@ module Nokogiri
           when AttributeDeclaration then "attribute decl. '#{qname(item.ns, item.name)}'"
           when ElementDeclaration then "element decl. '#{qname(item.ns, item.name)}'"
           when GroupDefinition then "model group def. '#{qname(item.ns, item.name)}'"
-          when IdentityConstraint then "#{item.kind == :keyref ? "keyRef" : item.kind} '#{item.name}'"
+          when IdentityConstraint then "#{(item.kind == :keyref) ? "keyRef" : item.kind} '#{item.name}'"
           when Facet then "facet '#{item.type}'"
           when Wildcard then "#{{ 1 => "skip", 2 => "lax", 3 => "strict" }[item.process]} wildcard"
           else designation(item)
@@ -391,7 +391,7 @@ module Nokogiri
         def kind_name(item)
           case item
           when SimpleType then "simple type definition"
-          when ComplexType then item.equal?(ANY_TYPE) ? "complex type definition" : "complex type definition"
+          when ComplexType then "complex type definition"
           when ElementDeclaration then "element declaration"
           when AttributeUse
             return "attribute use (unknown)" if item.decl.is_a?(Reference)
@@ -407,7 +407,7 @@ module Nokogiri
         end
 
         def component_name(item)
-          item.ns.nil? && item.name.nil? ? "(NULL)" : qname(item.ns, item.name || "(NULL)")
+          (item.ns.nil? && item.name.nil?) ? "(NULL)" : qname(item.ns, item.name || "(NULL)")
         end
 
         def designation(item) = "#{kind_name(item)} '#{component_name(item)}'"
@@ -597,7 +597,7 @@ module Nokogiri
         def visible?(ref, attr)
           ns = ref&.ns
           return true if ns == @document.namespace || ns == NAMESPACE
-          return true if @document.relations.any? { |kind, namespace,| kind == :import && namespace == ns }
+          return true if @document.relations.any? { |kind, namespace| kind == :import && namespace == ns }
 
           where = ns ? "the namespace '#{ns}'" : "no namespace"
           node_error(3004, attr, "References from this schema to components in #{where} are not allowed, since not indicated by an import statement")
@@ -857,7 +857,7 @@ module Nokogiri
           return missing_attribute(node, "schemaLocation") if attr.nil?
           return unless check_builtin(attr, "anyURI")
 
-          code = kind == :include ? 3050 : 3081
+          code = (kind == :include) ? 3050 : 3081
           location = resolve_location(attr._value, node)
           if location == @document.location
             error(code, node, "#{owner(node)}: The schema document '#{location}' cannot #{kind} itself..")
@@ -867,7 +867,7 @@ module Nokogiri
           return if document == false
 
           if document.nil?
-            node_error(code, node, "Failed to load the document '#{location}' for #{kind == :include ? "inclusion" : "redefinition"}")
+            node_error(code, node, "Failed to load the document '#{location}' for #{(kind == :include) ? "inclusion" : "redefinition"}")
             return
           end
           chameleon = false
@@ -1063,12 +1063,12 @@ module Nokogiri
 
           content_error(
             node, kids.first, case parent
-            when :complex_content
-              "annotation?, (group | all | choice | sequence)?, ((attribute | attributeGroup)*, anyAttribute?))"
-            when :simple_content
-              "(annotation?, (#{SIMPLE_RESTRICTION})?, ((attribute | attributeGroup)*, anyAttribute?))"
-            else "(annotation?, (#{SIMPLE_RESTRICTION}))"
-            end
+                              when :complex_content
+                                "annotation?, (group | all | choice | sequence)?, ((attribute | attributeGroup)*, anyAttribute?))"
+                              when :simple_content
+                                "(annotation?, (#{SIMPLE_RESTRICTION})?, ((attribute | attributeGroup)*, anyAttribute?))"
+                              else "(annotation?, (#{SIMPLE_RESTRICTION}))"
+                              end
           )
         end
 
@@ -1088,7 +1088,7 @@ module Nokogiri
           return if kids.empty?
 
           content_error(
-            node, kids.first, parent == :complex_content ? "(annotation?, ((group | all | choice | sequence)?, ((attribute | attributeGroup)*, anyAttribute?)))" : "(annotation?, ((attribute | attributeGroup)*, anyAttribute?))"
+            node, kids.first, (parent == :complex_content) ? "(annotation?, ((group | all | choice | sequence)?, ((attribute | attributeGroup)*, anyAttribute?)))" : "(annotation?, ((attribute | attributeGroup)*, anyAttribute?))"
           )
         end
 
@@ -1157,7 +1157,7 @@ module Nokogiri
         end
 
         def derived_content(node, kind)
-          kind == :complex_content ? allow_attributes(node, "id", "mixed") : allow_attributes(node, "id")
+          (kind == :complex_content) ? allow_attributes(node, "id", "mixed") : allow_attributes(node, "id")
           check_id(node)
           @type.mixed = true if kind == :complex_content && boolean(node, "mixed")
           kids = children(node)
@@ -1219,7 +1219,7 @@ module Nokogiri
               kids.shift
             end
           end
-          content_error(node, kids.first, CONTENT[kind == :all ? :all : :group]) if kids.first
+          content_error(node, kids.first, CONTENT[(kind == :all) ? :all : :group]) if kids.first
           return group unless particle
 
           Particle.new(node, min, max, group) unless max == 0 && min == 0
@@ -1454,7 +1454,7 @@ module Nokogiri
             if type
               content_error(node, kids.first, code: 3041, message: "The attribute 'type' and the <#{kind}> child are mutually exclusive")
             else
-              decl.type = kind == "complexType" ? complex_type(kids.first) : simple_type(kids.first)
+              decl.type = (kind == "complexType") ? complex_type(kids.first) : simple_type(kids.first)
             end
             kids.shift
             break
@@ -1468,7 +1468,7 @@ module Nokogiri
         end
 
         def identity_constraint(node, kind, ns)
-          allow_attributes(node, "id", "name", *(kind == :keyref ? ["refer"] : []))
+          allow_attributes(node, "id", "name", *((kind == :keyref) ? ["refer"] : []))
           name = declared_name(node) or return
           item = IdentityConstraint.new(kind, name, ns, node)
           item.fields = []
@@ -2273,7 +2273,7 @@ module Nokogiri
               facet.value = facet.space
               node_error(1717, facet.node, "The value '#{facet.text}' of the facet 'whitespace' is not valid") if facet.value.nil?
             else
-              kind = facet.type == "totalDigits" ? "positiveInteger" : "nonNegativeInteger"
+              kind = (facet.type == "totalDigits") ? "positiveInteger" : "nonNegativeInteger"
               facet.value = Lexical.parse(kind.to_sym, BUILTINS[kind].normalize(facet.text))
               if FAIL.equal?(facet.value)
                 node_error(1717, facet.node, "The value '#{facet.text}' of the facet '#{facet.type}' is not a valid '#{kind}'")
@@ -2374,7 +2374,7 @@ module Nokogiri
 
         #### type derivation
 
-        def derived_from?(type, kind) = type&.simple? && (type.derived_from_builtin?(kind))
+        def derived_from?(type, kind) = type&.simple? && type.derived_from_builtin?(kind)
 
         def simple_derivation_ok?(type, base, blocked) = XSD.simple_derivation_ok?(type, base, blocked)
 
@@ -2473,7 +2473,7 @@ module Nokogiri
 
           failures = @failures
           if check_source(type, base)
-            type.content == :simple ? fix_simple_content(type, base) : fix_complex_content(type, base)
+            (type.content == :simple) ? fix_simple_content(type, base) : fix_complex_content(type, base)
             inherit_attributes(type, base)
             check_complex_type(type, base) if @failures == failures
           end
@@ -2547,7 +2547,7 @@ module Nokogiri
             end
             dummy = true
           end
-          type.content = empty && !type.mixed ? :empty : :elements
+          type.content = (empty && !type.mixed) ? :empty : :elements
 
           if type.restriction?
             type.content = :mixed if type.content != :empty && type.mixed
@@ -2571,7 +2571,7 @@ module Nokogiri
                   "would produce a 'sequence' model group containing the 'all' #{all}"
               )
             else
-              own = dummy || base.particle.nil? ? [base.particle].compact : [base.particle, type.particle]
+              own = (dummy || base.particle.nil?) ? [base.particle].compact : [base.particle, type.particle]
               type.particle = Particle.new(type.node, 1, 1, ModelGroup.new(:sequence, type.node, own))
             end
           end

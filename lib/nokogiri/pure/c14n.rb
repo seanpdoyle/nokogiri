@@ -101,7 +101,7 @@ module Nokogiri
           end
           @out << "<" << name
         end
-        @mode == EXCLUSIVE ? exclusive_namespaces(node, visible) : namespaces(node, visible)
+        (@mode == EXCLUSIVE) ? exclusive_namespaces(node, visible) : namespaces(node, visible)
         if visible
           @parent_start = @parent_end
           @parent_end = @rendered.length
@@ -124,7 +124,7 @@ module Nokogiri
           href = ns._href
           next if href.nil? || href.empty?
 
-          raise "canonicalization failed" unless href.match?(/\A[A-Za-z][A-Za-z0-9+.\-]*:/) && URIs.valid?(href)
+          raise "canonicalization failed" unless href.match?(/\A[A-Za-z][A-Za-z0-9+.-]*:/) && URIs.valid?(href)
         end
       end
 

@@ -36,7 +36,7 @@ module Nokogiri
             warn(
               "Passing a Node as the first parameter to Schema.from_document is deprecated. Please pass a Document instead. " \
                 "This will become an error in Nokogiri v1.17.0.",
-              uplevel: 1, category: :deprecated
+              uplevel: 1, category: :deprecated,
             )
           end
           load_schema(document, parse_options) do |doc, options|

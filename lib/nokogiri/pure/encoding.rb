@@ -18,7 +18,7 @@ module Nokogiri
       end
 
       def delete(name)
-        Pure::Encodings.update_aliases { |h| h.delete(Pure.cstr(name).upcase) } ? true : nil
+        (Pure::Encodings.update_aliases { |h| h.delete(Pure.cstr(name).upcase) }) ? true : nil
       end
 
       def alias(from, to)
@@ -137,9 +137,9 @@ module Nokogiri
         def resolve_utf16(encoding, bytes)
           case encoding
           when Encoding::UTF_16
-            bytes.getbyte(0) == 0xFE && bytes.getbyte(1) == 0xFF ? Encoding::UTF_16BE : Encoding::UTF_16LE
+            (bytes.getbyte(0) == 0xFE && bytes.getbyte(1) == 0xFF) ? Encoding::UTF_16BE : Encoding::UTF_16LE
           when Encoding::UTF_32
-            bytes.getbyte(0) == 0xFF ? Encoding::UTF_32LE : Encoding::UTF_32BE
+            (bytes.getbyte(0) == 0xFF) ? Encoding::UTF_32LE : Encoding::UTF_32BE
           else encoding
           end
         end
@@ -176,8 +176,8 @@ module Nokogiri
           chunk = io.read(CHUNK)
           return if !chunk.is_a?(String) || chunk.empty?
 
-          chunk.bytesize > CHUNK ? chunk.byteslice(0, CHUNK) : chunk
-        rescue StandardError
+          (chunk.bytesize > CHUNK) ? chunk.byteslice(0, CHUNK) : chunk
+        rescue
           # The native callback reports a failed read as an I/O error, not as an exception.
           nil
         end

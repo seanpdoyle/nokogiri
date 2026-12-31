@@ -246,7 +246,7 @@ module Nokogiri
         def place(frame)
           key = []
           while frame
-            detail = frame.particle.term.is_a?(ModelGroup) && frame.particle.term.kind == :all ? nil : frame.detail
+            detail = (frame.particle.term.is_a?(ModelGroup) && frame.particle.term.kind == :all) ? nil : frame.detail
             key << frame.particle.__id__ << detail
             frame = frame.parent
           end

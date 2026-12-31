@@ -192,7 +192,7 @@ module Nokogiri
 
           start = s.pos
           depth = 1
-          depth += (s.matched == "<![" ? 1 : -1) while depth > 0 && s.scan_until(/<!\[|\]\]>/)
+          depth += ((s.matched == "<![") ? 1 : -1) while depth > 0 && s.scan_until(/<!\[|\]\]>/)
           return fatal(59, "xmlParseConditionalSections: section not closed") if depth > 0
 
           stop = s.pos - 3
@@ -203,7 +203,7 @@ module Nokogiri
           return fatal(95, "conditional section INCLUDE or IGNORE keyword expected") unless s.skip(/\[/)
 
           depth = 1
-          depth += (s.matched == "<![" ? 1 : -1) while depth > 0 && s.scan_until(/<!\[|\]\]>/)
+          depth += ((s.matched == "<![") ? 1 : -1) while depth > 0 && s.scan_until(/<!\[|\]\]>/)
           fatal(59, "xmlParseConditionalSections: section not closed") if depth > 0
         else
           fatal(95, "conditional section INCLUDE or IGNORE keyword expected")
@@ -332,7 +332,7 @@ module Nokogiri
       def entity_declaration
         fatal(65, "Space required after '<!ENTITY'") unless dws
         parameter = false
-        if s.match?(/%[ \t\r\n]/) || s.match?(/%\z/)
+        if s.match?(/%(?:[ \t\r\n]|\z)/)
           s.pos += 1
           dws
           parameter = true
@@ -501,7 +501,7 @@ module Nokogiri
         return if @p.muted?
 
         if type >= 3 && content.nil?
-          @p.report(ERROR, 503, "xmlAddElementDecl: content == NULL for #{type == 3 ? "MIXED" : "ELEMENT"}", domain: Domain::VALID)
+          @p.report(ERROR, 503, "xmlAddElementDecl: content == NULL for #{(type == 3) ? "MIXED" : "ELEMENT"}", domain: Domain::VALID)
           return
         end
         prefix, local = Pure.split_qname(name)
@@ -584,7 +584,7 @@ module Nokogiri
           return fatal(56, "ContentDecl : '#{separator}' expected") if sep != separator
         end
 
-        kind = separator == "|" ? E_OR : E_SEQ
+        kind = (separator == "|") ? E_OR : E_SEQ
         result = particles.pop
         result = XML::ElementContent._new(kind, ONCE, nil, nil, particles.pop, result) until particles.empty?
         case occurrence
