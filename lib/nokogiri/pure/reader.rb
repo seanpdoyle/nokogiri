@@ -13,20 +13,32 @@ module Nokogiri
       EOF = 3
 
       LOOKAHEAD = 512
+      EMPTY = 1
+      CLOSED = 2
 
       # Remembers which elements were written as empty-element tags, and which are finished.
-      class Builder < TreeBuilder
-        attr_reader :open
+      module Progress
+        OPEN = 0
+        EMPTY = 1
+        CLOSED = 2
 
         def start_element(entry, namespace, decls, attrs, line, empty)
           super
-          @current.instance_variable_set(:@_pull_empty, true) if empty
+          @current._progress = empty ? EMPTY : OPEN
         end
 
         def end_element(entry, namespace)
-          @current.instance_variable_set(:@_pull_closed, true)
+          @current._progress |= CLOSED
           super
         end
+      end
+
+      class Builder < TreeBuilder
+        include Progress
+      end
+
+      class ValidatingBuilder < ValidatingTreeBuilder
+        include Progress
       end
 
       attr_reader :node, :mode, :depth, :doc, :ending
@@ -40,7 +52,7 @@ module Nokogiri
         @doc._url = url
         @decoder = StreamDecoder.new(encoding)
         @pending_errors = []
-        @builder = Builder.new(@doc, options, @pending_errors)
+        @builder = ((options & ParseFlags::DTDVALID == 0) ? Builder : ValidatingBuilder).new(@doc, options, @pending_errors)
         @mode = INITIAL
         @depth = 0
         @ending = false
@@ -53,6 +65,7 @@ module Nokogiri
         else
           @first_chunk = source.dup
           @exhausted = true
+          @whole = true
         end
       end
 
@@ -85,7 +98,7 @@ module Nokogiri
       private
 
       def closed?(node)
-        node.instance_variable_defined?(:@_pull_closed)
+        node._progress >= CLOSED
       end
 
       def advance
@@ -105,7 +118,7 @@ module Nokogiri
             @depth += 1
             return settle(child)
           end
-          unless node.instance_variable_defined?(:@_pull_empty)
+          if node._progress & EMPTY == 0
             @ending = true
             return true
           end
@@ -121,9 +134,11 @@ module Nokogiri
           @ending = true
           return true
         end
-        # nothing refers to the node we are leaving any more
-        parent._first = following
-        following._prev = nil
+        # nothing refers to the node we are leaving any more, except the validator
+        if @builder.instance_of?(Builder)
+          parent._first = following
+          following._prev = nil
+        end
         settle(following)
       end
 
@@ -169,12 +184,15 @@ module Nokogiri
           return failed if !@parser.well_formed && @options & ParseFlags::RECOVER == 0
           break if @parser.done?
 
-          if @exhausted || PushDriver.ready?(@parser)
+          # Whatever is complete in a string comes before the error that its end may cause.
+          if (@exhausted && !@whole) || (@whole && @parser.ss.pos < @last_tag) || PushDriver.ready?(@parser)
             @parser.step
             progress = true
             break if @parser.ss.pos >= target
-          elsif progress
+          elsif progress && @parser.well_formed
             break # what there is may be enough, so do not wait for more input
+          elsif @whole
+            @whole = false
           else
             chunk = IOSource.read_chunk(@io)
             @exhausted = chunk.nil?
@@ -182,7 +200,8 @@ module Nokogiri
             target = @parser.ss.pos + LOOKAHEAD
           end
         end
-        return failed if !@parser.well_formed && @options & ParseFlags::RECOVER == 0
+        # Recovering only means that the rest of this block has been looked at.
+        return failed unless @parser.well_formed
 
         true
       end
@@ -195,6 +214,7 @@ module Nokogiri
       def create_parser
         text = @decoder.decode(@first_chunk, @exhausted)
         @first_chunk = nil
+        @last_tag = text&.byterindex(">") || 0
         while text.nil?
           chunk = IOSource.read_chunk(@io)
           @exhausted = chunk.nil?
@@ -211,6 +231,11 @@ module Nokogiri
   end
 
   module XML
+    class Element
+      # how much of the element PullCursor has seen
+      attr_accessor :_progress
+    end
+
     class Reader
       class << self
         undef_method :allocate
@@ -333,7 +358,7 @@ module Nokogiri
         node = @_cursor.node
         return false unless node && node._type == Pure::T_ELEMENT && !@_cursor.ending
 
-        node._first.nil? && node.instance_variable_defined?(:@_pull_empty)
+        node._first.nil? && node._progress & Pure::PullCursor::EMPTY != 0
       end
 
       def encoding

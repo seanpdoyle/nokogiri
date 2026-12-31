@@ -537,7 +537,7 @@ module Nokogiri
           @pending_pos = nil if @pending_pos && !s.eos?
           case @state
           when :data
-            if (str = s.scan(/[^<&\0]+/)) then text(str, @token_pos)
+            if (str = plain_text || s.scan(/[^<&\0]+/)) then text(str, @token_pos)
             elsif s.eos? then eof
             else
               case s.peek_byte
@@ -560,6 +560,28 @@ module Nokogiri
           end
         end
       end
+
+      # Text up to the next tag, if there is nothing in it that needs a closer look
+      def plain_text
+        pos = @s.pos
+        stop = @source.byteindex("<", pos) or return
+        return if stop == pos
+
+        str = @source.byteslice(pos, stop - pos)
+        return if str.include?("\0")
+
+        if str.include?("&")
+          # errors need the position of every token
+          return if @max_errors != 0
+
+          str = Escape.decode(str) or return
+        end
+        @s.pos = stop
+        str
+      end
+
+      SIMPLE_ATTRIBUTE = /[\t\n\f ]+([a-zA-Z][a-zA-Z0-9_:.-]*)=(?:"([^"&\0]*)"|'([^'&\0]*)')(?=[\t\n\f >])/
+      private_constant :SIMPLE_ATTRIBUTE
 
       def markup
         s = @s
@@ -630,6 +652,17 @@ module Nokogiri
         attrs = nil
         seen = nil
         loop do
+          if @max_attributes > 32 && (attrs.nil? || attrs.length < 32) && s.match?(SIMPLE_ATTRIBUTE)
+            raw = s[1]
+            name = @names_cache[raw] ||= -raw.downcase(:ascii)
+            if attrs.nil? || !attrs.include?(name)
+              value = s[2] || s[3]
+              s.pos += s.matched_size
+              attrs ? attrs << name << value : attrs = [name, value]
+              next
+            end
+          end
+
           s.skip(/[\t\n\f ]+/)
           name_pos = s.pos
           case s.peek_byte

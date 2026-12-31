@@ -4,6 +4,47 @@ require_relative "html4_tables"
 
 module Nokogiri
   module Pure
+    # Replaces markup characters. Looking for each character in turn is several times faster than
+    # String#gsub with a regular expression, because String#include? compares many bytes at a time.
+    module Escape
+      class << self
+        def text(str)
+          str = str.split("&", -1).join("&amp;") if str.include?("&")
+          str = str.split("<", -1).join("&lt;") if str.include?("<")
+          str = str.split(">", -1).join("&gt;") if str.include?(">")
+          str
+        end
+
+        def xml_text(str)
+          str = text(str)
+          str = str.split("\r", -1).join("&#13;") if str.include?("\r")
+          str
+        end
+
+        # Replaces references to the five characters every syntax has names for. nil if +str+ contains
+        # any other kind of reference.
+        def decode(str)
+          parts = str.split("&amp;", -1)
+          parts.map! do |part|
+            if part.include?("&")
+              part = part.split("&lt;", -1).join("<") if part.include?("&lt;")
+              part = part.split("&gt;", -1).join(">") if part.include?("&gt;")
+              part = part.gsub("&quot;", '"').gsub("&apos;", "'") if part.include?("&")
+              return if part.include?("&")
+            end
+            part
+          end
+          (parts.length == 1) ? parts[0] : parts.join("&")
+        end
+
+        def html5_text(str)
+          str = text(str)
+          str = str.split("\u00A0", -1).join("&nbsp;") if str.include?("\u00A0")
+          str
+        end
+      end
+    end
+
     # Entry point for Node#native_write_to: choose a syntax, build UTF-8, transcode, write.
     module Output
       FORMAT = 1
@@ -13,9 +54,6 @@ module Nokogiri
       AS_XHTML = 16
       AS_XML = 32
       AS_HTML = 64
-
-      CHAR_REF = ->(char) { "&##{char.encode(Encoding::UTF_8).ord};" }
-      private_constant :CHAR_REF
 
       class << self
         def write(node, io, encoding, indent, options)
@@ -76,7 +114,9 @@ module Nokogiri
             return ("\uFEFF" + str).encode(Encoding::UTF_16LE)
           end
 
-          str.encode(target, fallback: CHAR_REF)
+          # called once for each distinct character that the target lacks
+          references = Hash.new { |cache, char| cache[char] = "&##{char.encode(Encoding::UTF_8).ord};" }
+          str.encode(target, fallback: references)
         end
 
         def write_all(io, str)
@@ -250,7 +290,11 @@ module Nokogiri
       def text(content)
         return if content.nil?
 
-        @out << escape(content, @encoding ? TEXT_RE : TEXT_ASCII_RE, TEXT_ESCAPES)
+        @out << if @encoding && content.valid_encoding?
+          Escape.xml_text(content)
+        else
+          escape(content, @encoding ? TEXT_RE : TEXT_ASCII_RE, TEXT_ESCAPES)
+        end
       end
 
       def escape(str, regexp, table)
@@ -641,6 +685,7 @@ module Nokogiri
       # block-level elements, as far as line breaking is concerned
       BLOCK = HTML4_ELEMENTS.reject { |_, d| d[5] }.transform_values { true }.freeze
       EMPTY = HTML4_ELEMENTS.select { |_, d| d[3] }.transform_values { true }.freeze
+      RAW = ["script", "style"].to_h { |n| [n, true] }.freeze
       # end tags that are left out when the element has no content
       OMITTED_END = HTML4_ELEMENTS.select { |_, d| d[2] && !d[3] }.transform_values { true }.freeze
 
@@ -655,6 +700,7 @@ module Nokogiri
         @encoding = encoding
         @format = format
         html = doc.nil? || doc._type == T_HTML_DOCUMENT
+        @kinds = {}
         @hex = !html && doc._encoding.nil?
         @regexp = if html then encoding ? TEXT_RE : TEXT_ASCII_RE
         else (encoding && !@hex) ? XML_RE : XML_ASCII_RE
@@ -701,8 +747,7 @@ module Nokogiri
       def text(node)
         content = node._content
         parent = node._parent
-        name = parent._name if parent && parent._type == T_ELEMENT
-        @out << if node._raw? || (name && (name.casecmp?("script") || name.casecmp?("style")))
+        @out << if node._raw? || (parent && parent._type == T_ELEMENT && known?(RAW, parent._name))
           content
         else
           escape(content)
@@ -711,6 +756,7 @@ module Nokogiri
 
       def escape(str, regexp = @regexp)
         str = str.scrub unless str.valid_encoding?
+        return Escape.text(str) if regexp.equal?(TEXT_RE)
         return str unless str.match?(regexp)
         return str.gsub(regexp, ESCAPES) if str.ascii_only?
         return str.gsub(regexp) { |c| ESCAPES[c] || "&#x#{c.ord.to_s(16).upcase};" } if @hex
@@ -719,8 +765,13 @@ module Nokogiri
         str.gsub(regexp) { |c| ESCAPES[c] || ENTITY_NAMES[c] || "&##{c.ord};" }
       end
 
+      # What a table says about a name, regardless of case. There are few distinct names.
       def known?(table, name)
-        table.key?(name) || (name.match?(/[A-Z]/) && table.key?(name.downcase))
+        kinds = @kinds[name] ||= begin
+          key = name.downcase
+          [BLOCK, EMPTY, OMITTED_END, RAW, BOOLEAN].select { |t| t.key?(key) }.freeze
+        end
+        !kinds.empty? && kinds.any? { |kind| kind.equal?(table) }
       end
 
       def text_like?(node)
@@ -823,12 +874,12 @@ module Nokogiri
         out << " "
         out << prefix << ":" if prefix
         out << name
-        return if BOOLEAN.key?(name.downcase) || attr._valueless?
+        return if known?(BOOLEAN, name) || attr._valueless?
 
         value = attr._value
         out << "="
         if attr._ns.nil? && parent && parent._ns.nil? && uri_attribute?(name, parent)
-          quoted(escape_uri(value.sub(/\A[ \t\r\n]+/, "")))
+          quoted(value.match?(/[^\x21-\x7E]/) ? escape_uri(value.sub(/\A[ \t\r\n]+/, "")) : value)
         else
           quoted(value)
         end
@@ -979,11 +1030,7 @@ module Nokogiri
         content = node._content
         case node._type
         when T_TEXT
-          @out << if raw_parent?(node._parent) || !content.match?(/[&\u00A0<>]/)
-            content
-          else
-            content.gsub(/[&\u00A0<>]/, ESCAPES)
-          end
+          @out << (raw_parent?(node._parent) ? content : Escape.html5_text(content))
         when T_ATTRIBUTE then attribute(node)
         when T_CDATA then @out << "<![CDATA[" << content << "]]>"
         when T_COMMENT then @out << "<!--" << content << "-->"

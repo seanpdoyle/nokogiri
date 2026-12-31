@@ -90,6 +90,10 @@ module Nokogiri
         @document.end_element(name.dup)
       end
 
+      def joins_text?
+        false
+      end
+
       def characters(str)
         @document.characters(str)
       end

@@ -48,6 +48,9 @@ module Nokogiri
 
         def decode(str, attribute: false)
           return str unless str.include?("&")
+          if (decoded = Escape.decode(str))
+            return decoded
+          end
 
           str.gsub(REFERENCE) do
             match = Regexp.last_match
@@ -222,6 +225,13 @@ module Nokogiri
         end
       end
 
+      def duplicate_id(value, path)
+        report(513, "ID #{value} already defined", str1: value, domain: Domain::VALID, path: path)
+      end
+
+      # the line where the latest text started
+      attr_reader :text_line
+
       def current_line
         line_at(@ss.pos)
       end
@@ -253,12 +263,13 @@ module Nokogiri
 
       private
 
-      def report(code, message, str1: nil, str2: nil, domain: Domain::HTML)
+      def report(code, message, str1: nil, str2: nil, domain: Domain::HTML, path: nil)
         @error_count += 1
         column = current_column
         @handler.error(Pure.error(
           message,
           domain: domain, code: code, level: ERROR, line: @line, column: column, file: @url, str1: str1, str2: str2,
+          path: path
         ))
       end
 
@@ -333,6 +344,7 @@ module Nokogiri
         when 0x21, 0x3F then markup
         when 65..90, 97..122 then start_tag
         else
+          @text_line = line_at(@ss.pos)
           start_char_data
           @ss.pos += 1
           @handler.characters(+"<")
@@ -373,11 +385,17 @@ module Nokogiri
       end
 
       def text
-        line_at(@ss.pos)
-        str = @ss.scan(/[^<]+/m)
+        @text_line = line_at(@ss.pos)
+        start = @ss.pos
+        stop = @src.byteindex("<", start) || @src.bytesize
+        str = @src.byteslice(start, stop - start)
+        @ss.pos = stop
         check_invalid if @invalid
         if str.include?("&") || str.include?("\0")
-          return character_data(HTMLEntities.decode(str.tr("\0", "\uFFFD"))) if @handler.coalesce?
+          if @handler.coalesce?
+            str = str.tr("\0", "\uFFFD") if str.include?("\0")
+            return character_data(HTMLEntities.decode(str))
+          end
 
           str.scan(/[^&\0]+|\0|#{HTMLEntities::REFERENCE}|&/om) do
             token = Regexp.last_match(0)
@@ -437,7 +455,7 @@ module Nokogiri
       def raw_data
         name = @names.last
         start = @ss.pos
-        line_at(start)
+        @text_line = line_at(start)
         stop = case @mode
         when :plaintext then nil
         when :script then script_end(name)
@@ -636,6 +654,7 @@ module Nokogiri
         @ss.pos += 2
         byte = @ss.peek_byte
         if byte.nil?
+          @text_line = current_line
           start_char_data
           return @handler.characters(+"</")
         elsif byte == 0x3E
@@ -708,7 +727,7 @@ module Nokogiri
 
       def imply(name)
         push(name)
-        @handler.html_start_element(name, nil, current_line)
+        @handler.html_start_element(name, nil, @implied_by_text ? @text_line : current_line)
       end
 
       def check_implied(name)
@@ -727,8 +746,10 @@ module Nokogiri
       def start_char_data
         return if @no_implied
 
+        @implied_by_text = true
         auto_close("p") if @names.last == "head"
         check_implied("p")
+        @implied_by_text = false
       end
 
       public
@@ -792,6 +813,7 @@ module Nokogiri
       def initialize(doc, options, errors, root: nil)
         super(doc, options, errors, root: root || doc)
         @root = root
+        @ids = {}
         @quiet_warnings = options & ParseFlags::NOWARNING != 0
       end
 
@@ -812,6 +834,7 @@ module Nokogiri
       def html_start_element(name, attrs, line)
         node = XML::Element.allocate
         node._setup_parsed(@doc, name, nil, nil, line)
+        duplicates = nil
         if attrs
           list = node._attrs = []
           prev = nil
@@ -819,6 +842,13 @@ module Nokogiri
             attr = XML::Attr.allocate
             value = +attr_name if value.nil? && BOOLEAN.key?(attr_name)
             attr._setup_attr(@doc, attr_name, value, nil)
+            if value && !@in_context && (attr_name == "id" || (attr_name == "name" && name == "a"))
+              if @ids.key?(value)
+                (duplicates ||= []) << value
+              else
+                @ids[value.dup.freeze] = true
+              end
+            end
             attr._parent = node
             if prev
               prev._next = attr
@@ -829,6 +859,7 @@ module Nokogiri
         end
         @current._append(node)
         @current = node
+        duplicates&.each { |value| @parser.duplicate_id(value, Pure.node_path(node)) }
       end
 
       def html_end_element(_name)
@@ -837,6 +868,11 @@ module Nokogiri
 
       def characters(str)
         super unless @current.equal?(@doc)
+      end
+
+      # HTML text is on the line where it starts, XML text on the one where it ends.
+      def text_line
+        @in_context ? 0 : @parser.text_line
       end
 
       def cdata(str)

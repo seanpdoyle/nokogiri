@@ -351,6 +351,8 @@ module Nokogiri
 
       def _set_document(doc)
         @document = doc
+        # libxml2 moves nodes between documents by copying them, which only keeps the lines of elements
+        @_line = 0 if @_line && @_type != Pure::T_ELEMENT
         @_attrs&.each { |a| a._set_document(doc) }
         @_nsdefs&.each { |ns| ns._reown(doc) }
       end
@@ -687,19 +689,20 @@ module Nokogiri
         _set_attr("lang", @document._xml_ns, Pure.cstr(lang).dup) if @_type == Pure::T_ELEMENT
       end
 
+      # Kinds of nodes that do not record a line are placed by what surrounds them.
       def line
-        case @_type
-        when Pure::T_ELEMENT, Pure::T_TEXT, Pure::T_COMMENT, Pure::T_PI, Pure::T_CDATA
-          @_line || 0
-        when Pure::T_DOCUMENT, Pure::T_HTML_DOCUMENT, Pure::T_FRAGMENT
-          -1
-        else
-          if @_prev
-            @_prev.line
-          else
-            (@_parent ? @_parent.line : -1)
+        node = self
+        5.times do
+          type = node._type
+          return node._line || 0 if type == Pure::T_ELEMENT || type == Pure::T_TEXT || type == Pure::T_COMMENT || type == Pure::T_PI
+
+          before = node._prev
+          node = if before && [Pure::T_ELEMENT, Pure::T_TEXT, Pure::T_COMMENT, Pure::T_PI].include?(before._type) then before
+          elsif node._parent && node._parent._type == Pure::T_ELEMENT then node._parent
+          else return -1
           end
         end
+        -1
       end
 
       def line=(number)

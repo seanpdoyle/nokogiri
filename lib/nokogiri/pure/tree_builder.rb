@@ -46,6 +46,8 @@ module Nokogiri
         @current = root
         @nocdata = options & NOCDATA != 0
         @quiet = options & NOERROR != 0
+        # only elements know their line when parsing a fragment
+        @in_context = !root.equal?(doc)
         @max_line = (options & BIG_LINES != 0) ? Float::INFINITY : 65_535
       end
 
@@ -98,6 +100,11 @@ module Nokogiri
         @current = @current._parent
       end
 
+      # Whether adjacent text may arrive in one event, rather than one for every piece between references
+      def joins_text?
+        true
+      end
+
       def characters(str)
         last = @current._last
         if last && last._type == T_TEXT
@@ -105,8 +112,7 @@ module Nokogiri
         else
           node = XML::Text.allocate
           node._setup_text(T_TEXT, @doc, str)
-          line = @parser.current_line
-          node._line = (line < @max_line) ? line : @max_line
+          node._line = text_line
           @current._append(node)
         end
       end
@@ -173,12 +179,19 @@ module Nokogiri
 
       private
 
+      def text_line
+        return 0 if @in_context
+
+        line = @parser.current_line
+        (line < @max_line) ? line : @max_line
+      end
+
       def text?(node)
         node._type == T_TEXT || node._type == T_CDATA
       end
 
       def append(node)
-        node._line = [@parser.current_line, @max_line].min
+        node._line = @in_context ? 0 : [@parser.current_line, @max_line].min
         @current._append(node)
       end
 

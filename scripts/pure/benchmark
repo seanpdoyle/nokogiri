@@ -1,0 +1,122 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Compares the engines on parsing, serializing and querying.
+#
+#   scripts/pure/benchmark [NAME...]        run the workloads whose names match, in this process
+#   scripts/pure/benchmark --compare [DIR]  run all workloads on both engines, with and without JITs;
+#                                           DIR is a checkout with a compiled extension
+#
+# Each workload is warmed up, then timed for a while. The figure is the fastest of several batches,
+# in milliseconds for one operation, along with the objects one operation allocates.
+
+require "json"
+require "rbconfig"
+
+ROOT = File.expand_path("../..", __dir__)
+
+if ARGV.first == "--compare"
+  native = File.expand_path(ARGV[1] || ROOT)
+  configurations = {
+    "native" => [native, {}, []],
+    "ruby" => [ROOT, { "NOKOGIRI_ENGINE" => "ruby" }, []],
+    "ruby --yjit" => [ROOT, { "NOKOGIRI_ENGINE" => "ruby" }, ["--yjit"]],
+    "ruby --zjit" => [ROOT, { "NOKOGIRI_ENGINE" => "ruby" }, ["--zjit"]],
+  }
+  results = configurations.map do |label, (dir, env, flags)|
+    pipe = IO.popen({ "NOKOGIRI_ENGINE" => nil, **env }, [RbConfig.ruby, "-W0", *flags, "-I#{dir}/lib", __FILE__, "--json"])
+    [label, pipe]
+  end.to_h { |label, pipe| [label, JSON.parse(pipe.read)] }
+  labels = configurations.keys
+  puts "| milliseconds | #{labels.join(" | ")} | yjit / native | objects (native, ruby) |"
+  puts "|---|#{"---:|" * (labels.length + 2)}"
+  results["native"].each_key do |name|
+    times = labels.map { |label| results[label][name][0] }
+    objects = ["native", "ruby"].map { |label| results[label][name][1] }
+    puts "| #{name} | #{times.map { |t| format("%.3f", t) }.join(" | ")} | #{format("%.1f", times[2] / times[0])}x | #{objects.join(", ")} |"
+  end
+  exit
+end
+
+require "nokogiri"
+
+json = ARGV.delete("--json")
+random = Random.new(1)
+words = ["lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit", "caf\u00e9", "AT&amp;T", "&lt;b&gt;"]
+text = ->(n) { Array.new(n) { words[random.rand(words.length)] }.join(" ") }
+records = Array.new(1500) do |i|
+  %(  <record id="r#{i}" type="#{["a", "b", "c"][i % 3]}" active="true">\n    <title>#{text[6]}</title>\n) +
+    %(    <dc:creator>#{text[2]}</dc:creator>\n    <body lang="en">#{text[40]}</body>\n    <price>#{i}.99</price>\n  </record>\n)
+end
+xml = %(<?xml version="1.0" encoding="UTF-8"?>\n<catalog xmlns="http://example.com/c" xmlns:dc="http://purl.org/dc/elements/1.1/">\n#{records.join}</catalog>\n)
+rows = Array.new(500) do |i|
+  %(<tr class="row #{i.odd? ? "odd" : "even"}"><td><a href="/items/#{i}?a=1&amp;b=2">#{text[4]}</a><td><p>#{text[25]}<br><img src="i#{i}.png" alt="">\n)
+end
+html = "<!DOCTYPE html>\n<html><head><meta charset=utf-8><title>Items</title></head><body><div id=main><table>\n#{rows.join}</table></div></body></html>\n"
+small = %(<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Hi</title><link href="/a"/></entry></feed>)
+fragment = %(<p class="x">Hello, <b>world</b> &amp; <a href="/">friends</a>.</p>)
+
+xml_doc = Nokogiri::XML(xml)
+html4_doc = Nokogiri::HTML4(html)
+html5_doc = Nokogiri::HTML5(html)
+handler = Nokogiri::XML::SAX::Document.new
+stylesheet = Nokogiri::XSLT(<<~XSL)
+  <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:c="http://example.com/c">
+    <xsl:template match="/"><ul><xsl:apply-templates select="//c:record[@type='a']"/></ul></xsl:template>
+    <xsl:template match="c:record"><li id="{@id}"><xsl:value-of select="c:title"/></li></xsl:template>
+  </xsl:stylesheet>
+XSL
+ns = { "c" => "http://example.com/c" }
+
+WORKLOADS = {
+  "parse XML (#{xml.bytesize / 1024} KB)" => -> { Nokogiri::XML(xml) },
+  "parse XML (small)" => -> { Nokogiri::XML(small) },
+  "parse HTML4 (#{html.bytesize / 1024} KB)" => -> { Nokogiri::HTML4(html) },
+  "parse HTML5 (#{html.bytesize / 1024} KB)" => -> { Nokogiri::HTML5(html) },
+  "parse HTML4 fragment (small)" => -> { Nokogiri::HTML4.fragment(fragment) },
+  "parse HTML5 fragment (small)" => -> { Nokogiri::HTML5.fragment(fragment) },
+  "SAX (no-op handler)" => -> { Nokogiri::XML::SAX::Parser.new(handler).parse(xml) },
+  "Reader" => -> { Nokogiri::XML::Reader(xml).each { |node| node } },
+  "to_xml" => -> { xml_doc.to_xml },
+  "to_xml (US-ASCII)" => -> { xml_doc.to_xml(encoding: "US-ASCII") },
+  "to_xml (UTF-16)" => -> { xml_doc.to_xml(encoding: "UTF-16") },
+  "to_html (HTML4)" => -> { html4_doc.to_html },
+  "to_html (HTML5)" => -> { html5_doc.to_html },
+  "canonicalize" => -> { xml_doc.canonicalize },
+  "inner_text" => -> { xml_doc.root.text },
+  "XPath //c:title" => -> { xml_doc.xpath("//c:title", ns).length },
+  "XPath with predicate" => -> { xml_doc.xpath("//c:record[@type='b']/c:price[. > 700]", ns).length },
+  "CSS tr.odd td > a" => -> { html5_doc.css("tr.odd td > a").length },
+  "walk, read and write" => lambda {
+    xml_doc.root.element_children.each { |e| e["active"] = e["id"] ? "true" : "false" }
+  },
+  "XSLT" => -> { stylesheet.transform(xml_doc) },
+}
+
+clock = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+results = WORKLOADS.to_h do |name, work|
+  next [name, nil] unless ARGV.empty? || ARGV.any? { |arg| name.include?(arg) }
+
+  stop = clock.call + 1.0
+  count = 0
+  while clock.call < stop || count < 3
+    work.call
+    count += 1
+  end
+  per_batch = [count / 10, 1].max
+  before = GC.stat(:total_allocated_objects)
+  work.call
+  objects = GC.stat(:total_allocated_objects) - before
+  best = Array.new(12) do
+    start = clock.call
+    per_batch.times { work.call }
+    (clock.call - start) / per_batch * 1000
+  end.min
+  [name, [best, objects]]
+end.compact
+
+if json
+  puts JSON.generate(results)
+else
+  results.each { |name, (time, objects)| puts format("%-34s %10.3f ms %10d objects", name, time, objects) }
+end

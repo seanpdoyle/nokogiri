@@ -403,6 +403,6 @@ module Nokogiri
     })
 
     # elements whose end tag should not have been left out
-    HTML4_END_REQUIRED = ["b", "big", "center", "em", "font", "i", "s", "small", "strike", "strong", "sub", "sup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "tt", "u"].freeze
+    HTML4_END_REQUIRED = ["b", "big", "center", "em", "font", "i", "s", "small", "strike", "strong", "sub", "sup", "tt", "u"].freeze
   end
 end

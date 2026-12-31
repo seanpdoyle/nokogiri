@@ -92,6 +92,6 @@ File.open(File.join(root, "lib/nokogiri/pure/html4_tables.rb"), "w") do |io|
     io << "      #{old.dump} => #{closers.inspect},\n" unless closers.empty?
   end
   io << "    })\n\n    # elements whose end tag should not have been left out\n    HTML4_END_REQUIRED = "
-  io << open.select { |n| events.call("<div><#{n}></div>").any? { |e| e.include?("tag mismatch") } }.inspect
+  io << open.select { |n| events.call("<table><#{n}></table>").any? { |e| e.include?("tag mismatch") } }.inspect
   io << ".freeze\n  end\nend\n"
 end

@@ -20,6 +20,11 @@ module Nokogiri
       INVALID = /[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/
       WS = /[ \t\r\n]+/
 
+      # Whether all characters are allowed in XML. Counting is far faster than matching INVALID.
+      def self.all_valid?(str)
+        str.count("\x00-\x08\x0B\x0C\x0E-\x1F") == 0 && !str.include?("\uFFFE") && !str.include?("\uFFFF")
+      end
+
       def self.valid?(code)
         return code == 0x9 || code == 0xA || code == 0xD if code < 0x20
 
@@ -178,7 +183,8 @@ module Nokogiri
         @line = 1
         @line_start = 0
         @next_newline = text.byteindex("\n") || text.bytesize + 1
-        @clean = !text.match?(Chars::INVALID)
+        @joins_text = handler.joins_text?
+        @clean = Chars.all_valid?(text)
         @expanded = 0
         @external_size = 0
         @standalone = nil
@@ -505,6 +511,8 @@ module Nokogiri
         stop = @src.byteindex("<", pos) || @src.bytesize
         str = @src.byteslice(pos, stop - pos)
         if str.include?("&")
+          return if @clean && @joins_text && !@muted && @well_formed && whole_text(pos, stop, str)
+
           stop = @src.byteindex("&", pos)
           str = @src.byteslice(pos, stop - pos)
         end
@@ -533,6 +541,19 @@ module Nokogiri
         return if @noblanks && ignorable?(str, stop)
 
         @handler.characters(str)
+      end
+
+      # Text whose only references are to the predefined entities can go to the handler in one piece.
+      def whole_text(pos, stop, str)
+        return false if str.include?("]]>") || stop - pos > MAX_TEXT || @invalid_offset
+
+        first = str.byteindex("&")
+        decoded = Escape.decode(str) or return false
+        # the line number is that of the first event, as if there had been several
+        @ss.pos = pos + first
+        @handler.characters(decoded)
+        @ss.pos = stop
+        true
       end
 
       def invalid_text(pos, str, bad)
@@ -780,7 +801,7 @@ module Nokogiri
         @ss = StringScanner.new(content)
         @next_newline = content.bytesize + 1
         @invalid_offset = nil
-        @clean &&= !content.match?(Chars::INVALID)
+        @clean &&= Chars.all_valid?(content)
       end
 
       def pop_entity
@@ -1403,7 +1424,7 @@ module Nokogiri
           @ss, @src, nil, @names.length, @next_newline, @line, @line_start, @invalid_offset, @url
         )
         @was_clean = @clean
-        @clean &&= !text.match?(Chars::INVALID)
+        @clean &&= Chars.all_valid?(text)
         @invalid_offset = nil
         @src = text
         @ss = StringScanner.new(text)
@@ -1448,7 +1469,7 @@ module Nokogiri
         @line_start = (keep == @line_start) ? 0 : @line_start - keep
         @line_start = 0 if @line_start < 0
         @next_newline = @src.byteindex("\n", @ss.pos) || @src.bytesize + 1
-        @clean &&= !more.match?(Chars::INVALID)
+        @clean &&= Chars.all_valid?(more)
       end
     end
 
@@ -1477,6 +1498,10 @@ module Nokogiri
         class_eval("def #{name}(*args) = @handler.#{name}(*args)", __FILE__, __LINE__)
       end
 
+      def joins_text?
+        false
+      end
+
       def start_document(_parser)
       end
 
@@ -1499,6 +1524,10 @@ module Nokogiri
       end
 
       def end_document
+      end
+
+      def joins_text?
+        false
       end
 
       def characters(_str)

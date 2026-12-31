@@ -9,7 +9,6 @@ module Nokogiri
       EXCLUSIVE = 1
       INCLUSIVE_1_1 = 2
 
-      TEXT_ESCAPES = { "&" => "&amp;", "<" => "&lt;", ">" => "&gt;", "\r" => "&#xD;" }.freeze
       ATTRIBUTE_ESCAPES = {
         "&" => "&amp;", "<" => "&lt;", '"' => "&quot;", "\t" => "&#x9;", "\n" => "&#xA;", "\r" => "&#xD;",
       }.freeze
@@ -64,7 +63,7 @@ module Nokogiri
         case node._type
         when T_ELEMENT then element(node, visible)
         when T_TEXT, T_CDATA
-          @out << node._content.gsub(/[&<>\r]/, TEXT_ESCAPES) if visible && node._content
+          @out << escape_text(node._content) if visible && node._content
         when T_PI
           return unless visible
 
@@ -78,6 +77,11 @@ module Nokogiri
           separated { @out << "<!--" << (node._content || "").gsub("\r", "&#xD;") << "-->" } if visible && @comments
         when T_ENTITY_REF then raise "canonicalization failed"
         end
+      end
+
+      def escape_text(str)
+        str = Escape.text(str)
+        str.include?("\r") ? str.gsub("\r", "&#xD;") : str
       end
 
       # Nodes outside the document element are on lines of their own.
@@ -101,8 +105,12 @@ module Nokogiri
           end
           @out << "<" << name
         end
-        (@mode == EXCLUSIVE) ? exclusive_namespaces(node, visible) : namespaces(node, visible)
-        if visible
+        # without a filter, an element that declares nothing has exactly what its parent has
+        same = @block.nil? && !outermost && @mode != EXCLUSIVE && (node._nsdefs.nil? || node._nsdefs.empty?)
+        unless same
+          (@mode == EXCLUSIVE) ? exclusive_namespaces(node, visible) : namespaces(node, visible)
+        end
+        if visible && !same
           @parent_start = @parent_end
           @parent_end = @rendered.length
         end
