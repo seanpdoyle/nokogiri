@@ -14,7 +14,7 @@ module Nokogiri
         eoxml
       end
 
-      if Nokogiri.uses_libxml?
+      if Nokogiri.uses_libxml? && Nokogiri::ENGINE != "ruby"
         def test_namespace_is_in_node_cache
           node = @xml.root.namespace
           assert_includes(@xml.instance_variable_get(:@node_cache), node)

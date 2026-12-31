@@ -108,6 +108,7 @@ module Nokogiri
 
       def test_set_value_does_not_pin_unwrapped_children
         skip("memory-safety test specific to libxml2") unless Nokogiri.uses_libxml?
+        skip("the Ruby engine has no node cache") if Nokogiri::ENGINE == "ruby"
 
         doc = Nokogiri::XML.parse("<root foo='bar'/>")
         attr = doc.root.attribute("foo")

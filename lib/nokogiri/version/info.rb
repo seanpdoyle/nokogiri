@@ -100,6 +100,7 @@ module Nokogiri
         vi["warnings"] = []
         vi["nokogiri"] = {}.tap do |nokogiri|
           nokogiri["version"] = Nokogiri::VERSION
+          nokogiri["engine"] = Nokogiri::ENGINE
 
           unless jruby?
             #  enable gems to build against Nokogiri with the following in their extconf.rb:

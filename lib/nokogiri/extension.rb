@@ -1,5 +1,16 @@
 # frozen_string_literal: true
 
+# The pure-Ruby engine is opt-in, and has to be chosen before Nokogiri is loaded.
+if ENV["NOKOGIRI_ENGINE"] == "ruby"
+  require_relative "pure"
+  return
+end
+
+module Nokogiri
+  # The implementation in use: "native" (libxml2, or Xerces on JRuby) or "ruby"
+  ENGINE = "native"
+end
+
 # load the C or Java extension
 begin
   # native precompiled gems package shared libraries in <gem_dir>/lib/nokogiri/<ruby_version>
