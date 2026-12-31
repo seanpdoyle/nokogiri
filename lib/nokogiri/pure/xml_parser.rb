@@ -185,6 +185,8 @@ module Nokogiri
         @next_newline = text.byteindex("\n") || text.bytesize + 1
         @joins_text = handler.joins_text?
         @clean = Chars.all_valid?(text)
+        # whether "]]>" occurs anywhere: text without it needs no further checks
+        @terminators = text.include?("]]>")
         @expanded = 0
         @external_size = 0
         @standalone = nil
@@ -519,7 +521,7 @@ module Nokogiri
         if !@clean && (bad = str.byteindex(Chars::INVALID))
           return invalid_text(pos, str, bad)
         end
-        if str.include?("]]>")
+        if @terminators && str.include?("]]>")
           bad = str.byteindex("]]>")
           @handler.characters(str.byteslice(0, bad)) if bad > 0 && !@muted
           @ss.pos = pos + bad
@@ -545,7 +547,7 @@ module Nokogiri
 
       # Text whose only references are to the predefined entities can go to the handler in one piece.
       def whole_text(pos, stop, str)
-        return false if str.include?("]]>") || stop - pos > MAX_TEXT || @invalid_offset
+        return false if (@terminators && str.include?("]]>")) || stop - pos > MAX_TEXT || @invalid_offset
 
         first = str.byteindex("&")
         decoded = Escape.decode(str) or return false
@@ -802,6 +804,7 @@ module Nokogiri
         @next_newline = content.bytesize + 1
         @invalid_offset = nil
         @clean &&= Chars.all_valid?(content)
+        @terminators ||= content.include?("]]>")
       end
 
       def pop_entity
@@ -1425,6 +1428,7 @@ module Nokogiri
         )
         @was_clean = @clean
         @clean &&= Chars.all_valid?(text)
+        @terminators ||= text.include?("]]>")
         @invalid_offset = nil
         @src = text
         @ss = StringScanner.new(text)
@@ -1440,6 +1444,7 @@ module Nokogiri
         @ss.string = @src
         @ss.pos = start
         @next_newline = @src.bytesize + 1
+        @terminators ||= @src.include?("]]>")
       end
 
       def noent?
@@ -1470,6 +1475,7 @@ module Nokogiri
         @line_start = 0 if @line_start < 0
         @next_newline = @src.byteindex("\n", @ss.pos) || @src.bytesize + 1
         @clean &&= Chars.all_valid?(more)
+        @terminators ||= @src.include?("]]>")
       end
     end
 
